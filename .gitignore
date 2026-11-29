@@ -1,4 +1,4 @@
-﻿# Dependencies — never commit these
+# Dependencies — never commit these
 node_modules/
 **/node_modules/
 
