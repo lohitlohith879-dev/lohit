@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 ﻿import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
@@ -43,3 +44,12 @@ export default defineConfig(({ mode }) => {
   }
 })
 
+=======
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react()],
+})
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c

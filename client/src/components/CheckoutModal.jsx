@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 ﻿import React, { useState, useEffect } from 'react';
+=======
+import React, { useState, useEffect } from 'react';
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
 import {
   X, MapPin, Plus, CreditCard, Smartphone, Banknote,
   ShieldCheck, Check, Sparkles, QrCode, Copy, CheckCheck,
@@ -7,7 +11,10 @@ import {
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+<<<<<<< HEAD
 import { BACKEND_URL } from '../services/config';
+=======
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
 import { loadRazorpayScript } from '../utils/paymentHelpers';
 import confetti from 'canvas-confetti';
 
@@ -285,7 +292,11 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
           });
         } catch (_) {}
         setError(
+<<<<<<< HEAD
           `Payment Failed: ${response.error?.description || 'Transaction declined'}. Your cart items are preserved â€” click Retry Payment to try again.`
+=======
+          `Payment Failed: ${response.error?.description || 'Transaction declined'}. Your cart items are preserved — click Retry Payment to try again.`
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
         );
         setPaymentProcessing(false);
         setLoading(false);
@@ -586,7 +597,11 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                           : 'text-gray-600 hover:text-gray-900'
                         }`}
                     >
+<<<<<<< HEAD
                       âš¡ Instant Razorpay Gateway
+=======
+                      ⚡ Instant Razorpay Gateway
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                     </button>
                   )}
                   {platformSettings.manual_upi_enabled !== 'false' && (
@@ -598,7 +613,11 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                           : 'text-gray-600 hover:text-gray-900'
                         }`}
                     >
+<<<<<<< HEAD
                       ðŸ“² Scan & Pay UPI / QR
+=======
+                      📲 Scan & Pay UPI / QR
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                     </button>
                   )}
                 </div>
@@ -669,7 +688,11 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                       <div className="w-36 h-36 bg-white flex items-center justify-center rounded-xl overflow-hidden">
                         {platformSettings.upi_qr_image ? (
                           <img
+<<<<<<< HEAD
                             src={`${BACKEND_URL}${platformSettings.upi_qr_image}`}
+=======
+                            src={`http://localhost:5000${platformSettings.upi_qr_image}`}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                             alt="Merchant UPI QR Code"
                             className="w-full h-full object-contain"
                           />
@@ -685,7 +708,11 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                       </div>
                       <span className="text-[10px] font-black text-gray-800 mt-1.5 flex items-center gap-1">
                         <QrCode className="w-3 h-3 text-purple-600" />
+<<<<<<< HEAD
                         <span>Scan & Pay â‚¹{cart.grand_total}</span>
+=======
+                        <span>Scan & Pay ₹{cart.grand_total}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                       </span>
                     </div>
                   )}
@@ -733,7 +760,11 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                     </div>
 
                     <div className="p-2 bg-amber-50 rounded-lg border border-amber-200 text-[10px] text-amber-800">
+<<<<<<< HEAD
                       â„¹ï¸ <strong>Manual Review:</strong> Your order will be placed with status <strong>Pending Verification</strong> until our team confirms your UTR transaction in our bank portal.
+=======
+                      ℹ️ <strong>Manual Review:</strong> Your order will be placed with status <strong>Pending Verification</strong> until our team confirms your UTR transaction in our bank portal.
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                     </div>
                   </div>
                 )}
@@ -753,7 +784,11 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
         <div className="p-5 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
           <div>
             <span className="text-[11px] text-gray-400 block font-medium">Final Amount Payable</span>
+<<<<<<< HEAD
             <span className="text-2xl font-black text-gray-900">â‚¹{cart.grand_total}</span>
+=======
+            <span className="text-2xl font-black text-gray-900">₹{cart.grand_total}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
           </div>
 
           <button
@@ -762,7 +797,11 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
             className="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-snakky-600 via-snakky-500 to-amber-500 hover:from-snakky-700 hover:to-snakky-600 text-white font-extrabold text-sm shadow-xl shadow-snakky-500/25 flex items-center gap-2 transition-all disabled:opacity-50"
           >
             {paymentProcessing ? (
+<<<<<<< HEAD
               <span>Verifying Payment... ðŸ’³</span>
+=======
+              <span>Verifying Payment... 💳</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
             ) : loading ? (
               <span>Placing Order...</span>
             ) : pendingOrder && paymentMethod !== 'COD' && !(paymentMethod === 'UPI' && upiPaymentType === 'manual') ? (
@@ -783,4 +822,7 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
     </div>
   );
 }
+<<<<<<< HEAD
 
+=======
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c

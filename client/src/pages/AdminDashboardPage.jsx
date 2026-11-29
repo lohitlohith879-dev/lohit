@@ -1,6 +1,11 @@
+<<<<<<< HEAD
 ﻿import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { BACKEND_URL } from '../services/config';
+=======
+import React, { useState, useEffect } from 'react';
+import { api } from '../services/api';
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
 import { socket } from '../services/socket';
 import { getPaymentBadgeMeta } from '../utils/paymentHelpers';
 import { 
@@ -198,7 +203,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
     socket.emit('join:admin');
 
     const handleNewOrder = () => {
+<<<<<<< HEAD
       showToast('âš¡ Live Event: New customer order placed on platform!');
+=======
+      showToast('⚡ Live Event: New customer order placed on platform!');
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
       loadAllData();
     };
 
@@ -814,7 +823,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                     <DollarSign className="w-4 h-4 text-emerald-400" />
                   </div>
                   <div className="text-3xl font-black text-white mt-2">
+<<<<<<< HEAD
                     â‚¹{metrics?.totalRevenue ? Number(metrics.totalRevenue).toLocaleString('en-IN') : 0}
+=======
+                    ₹{metrics?.totalRevenue ? Number(metrics.totalRevenue).toLocaleString('en-IN') : 0}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                   </div>
                   <div className="text-[11px] text-emerald-400 font-semibold mt-1">Paid customer transactions</div>
                 </div>
@@ -884,7 +897,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                       <p className="text-xs text-slate-400 mt-0.5">Calculated from verified MySQL order payments</p>
                     </div>
                     <span className="text-xs font-bold bg-purple-500/10 text-purple-300 px-2.5 py-1 rounded-full border border-purple-500/30">
+<<<<<<< HEAD
                       INR (â‚¹) Volume
+=======
+                      INR (₹) Volume
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                     </span>
                   </div>
 
@@ -896,7 +913,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                         return (
                           <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
                             <span className="text-[10px] font-bold text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">
+<<<<<<< HEAD
                               â‚¹{Math.round(d.total_revenue)}
+=======
+                              ₹{Math.round(d.total_revenue)}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                             </span>
                             <div
                               style={{ height: `${heightPct}%` }}
@@ -927,11 +948,19 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                             <span className="text-xs font-black text-purple-400 w-4">{idx + 1}.</span>
                             <div>
                               <p className="text-xs font-bold text-white truncate max-w-[120px]">{r.name}</p>
+<<<<<<< HEAD
                               <p className="text-[10px] text-slate-400">{r.total_orders || 0} orders â€¢ {r.city}</p>
                             </div>
                           </div>
                           <span className="text-xs font-black text-emerald-400">
                             â‚¹{Number(r.total_revenue || 0).toLocaleString('en-IN')}
+=======
+                              <p className="text-[10px] text-slate-400">{r.total_orders || 0} orders • {r.city}</p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-black text-emerald-400">
+                            ₹{Number(r.total_revenue || 0).toLocaleString('en-IN')}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                           </span>
                         </div>
                       ))}
@@ -942,7 +971,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                     onClick={() => setActiveSection('restaurants')}
                     className="mt-4 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-purple-300 transition-colors"
                   >
+<<<<<<< HEAD
                     View All {restaurants.length} Restaurants â†’
+=======
+                    View All {restaurants.length} Restaurants →
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                   </button>
                 </div>
 
@@ -956,7 +989,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                     onClick={() => setActiveSection('orders')}
                     className="text-xs font-bold text-purple-400 hover:text-purple-300"
                   >
+<<<<<<< HEAD
                     Manage All Orders â†’
+=======
+                    Manage All Orders →
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                   </button>
                 </div>
 
@@ -979,7 +1016,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           <td className="py-3 font-mono font-bold text-purple-300">{o.order_number}</td>
                           <td className="py-3 font-bold text-white">{o.customer_name}</td>
                           <td className="py-3">{o.restaurant_name}</td>
+<<<<<<< HEAD
                           <td className="py-3 font-bold text-emerald-400">â‚¹{o.grand_total}</td>
+=======
+                          <td className="py-3 font-bold text-emerald-400">₹{o.grand_total}</td>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                           <td className="py-3">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                               o.payment_status === 'paid' ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-amber-950 text-amber-400 border border-amber-500/30'
@@ -1064,7 +1105,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                             <div className="text-[10px] text-slate-400">{c.phone || 'No phone'}</div>
                           </td>
                           <td className="py-3.5 px-4 font-bold text-white">{c.order_count || 0}</td>
+<<<<<<< HEAD
                           <td className="py-3.5 px-4 font-black text-emerald-400">â‚¹{c.total_spent || 0}</td>
+=======
+                          <td className="py-3.5 px-4 font-black text-emerald-400">₹{c.total_spent || 0}</td>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                           <td className="py-3.5 px-4 text-slate-400 text-[11px]">{new Date(c.created_at).toLocaleDateString()}</td>
                           <td className="py-3.5 px-4">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
@@ -1155,7 +1200,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           </div>
                           <div>
                             <span className="text-[10px] text-slate-400 uppercase">Lifetime GMV</span>
+<<<<<<< HEAD
                             <p className="font-black text-emerald-400">â‚¹{r.total_revenue || 0}</p>
+=======
+                            <p className="font-black text-emerald-400">₹{r.total_revenue || 0}</p>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                           </div>
                           <div>
                             <span className="text-[10px] text-slate-400 uppercase">Owner</span>
@@ -1269,7 +1318,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           </td>
                           <td className="py-3 px-4 font-semibold text-slate-300">{f.restaurant_name}</td>
                           <td className="py-3 px-4 text-slate-400">{f.category_name}</td>
+<<<<<<< HEAD
                           <td className="py-3 px-4 font-black text-emerald-400">â‚¹{f.price}</td>
+=======
+                          <td className="py-3 px-4 font-black text-emerald-400">₹{f.price}</td>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                           <td className="py-3 px-4">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               f.is_veg ? 'bg-emerald-950 text-emerald-400' : 'bg-red-950 text-red-400'
@@ -1408,7 +1461,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           <td className="py-3.5 px-4 max-w-xs truncate text-[11px] text-slate-400">
                             {o.items?.map(it => `${it.quantity}x ${it.name}`).join(', ') || 'Item snapshot'}
                           </td>
+<<<<<<< HEAD
                           <td className="py-3.5 px-4 font-black text-emerald-400">â‚¹{o.grand_total}</td>
+=======
+                          <td className="py-3.5 px-4 font-black text-emerald-400">₹{o.grand_total}</td>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                           <td className="py-3.5 px-4">
                             <span className="text-[10px] font-bold text-slate-300 block mb-0.5">{o.payment_method}</span>
                             <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${payBadge.darkClass}`}>
@@ -1529,7 +1586,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                         </div>
                         <div>
                           <span className="text-[10px] text-slate-400 uppercase">Earnings</span>
+<<<<<<< HEAD
                           <p className="font-black text-emerald-400">â‚¹{dp.total_earnings || 0}</p>
+=======
+                          <p className="font-black text-emerald-400">₹{dp.total_earnings || 0}</p>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                         </div>
                       </div>
                     </div>
@@ -1630,7 +1691,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                     <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-sm">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Verified Revenue</span>
                       <div className="text-2xl font-black text-emerald-400 mt-1">
+<<<<<<< HEAD
                         â‚¹{(paymentMetrics?.total_revenue ?? (revenueData?.grossGmv || 0)).toLocaleString()}
+=======
+                        ₹{(paymentMetrics?.total_revenue ?? (revenueData?.grossGmv || 0)).toLocaleString()}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                       </div>
                       <span className="text-[10px] text-emerald-500/80 font-medium">100% captured & verified</span>
                     </div>
@@ -1651,7 +1716,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                         {paymentMetrics?.pending_count ?? payments.filter(p => p.status === 'pending' || p.status === 'pending_verification').length}
                       </div>
                       <span className="text-[10px] text-amber-400/80 font-medium">
+<<<<<<< HEAD
                         â‚¹{(paymentMetrics?.pending_amount ?? 0).toLocaleString()} volume
+=======
+                        ₹{(paymentMetrics?.pending_amount ?? 0).toLocaleString()} volume
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                       </span>
                     </div>
 
@@ -1669,7 +1738,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                         {paymentMetrics?.cod_count ?? payments.filter(p => p.payment_method === 'COD').length}
                       </div>
                       <span className="text-[10px] text-orange-400/80 font-medium">
+<<<<<<< HEAD
                         {paymentMetrics?.cod_pending_count ?? 0} pending (â‚¹{(paymentMetrics?.cod_pending_amount ?? 0).toLocaleString()})
+=======
+                        {paymentMetrics?.cod_pending_count ?? 0} pending (₹{(paymentMetrics?.cod_pending_amount ?? 0).toLocaleString()})
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                       </span>
                     </div>
 
@@ -1679,7 +1752,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                         {paymentMetrics?.refunded_count ?? payments.filter(p => p.status === 'refunded').length}
                       </div>
                       <span className="text-[10px] text-slate-400 font-medium">
+<<<<<<< HEAD
                         â‚¹{(paymentMetrics?.refunded_amount ?? 0).toLocaleString()}
+=======
+                        ₹{(paymentMetrics?.refunded_amount ?? 0).toLocaleString()}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                       </span>
                     </div>
                   </div>
@@ -1778,12 +1855,17 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                                 <td className="py-3.5 px-6 font-mono text-[11px] text-slate-400">PAY#{p.id}</td>
                                 <td className="py-3.5 px-4 font-mono font-bold text-purple-300">{p.order_number}</td>
                                 <td className="py-3.5 px-4 font-bold text-white">{p.customer_name}</td>
+<<<<<<< HEAD
                                 <td className="py-3.5 px-4 text-slate-300 font-mono text-[11px]">{p.customer_phone || 'â€”'}</td>
+=======
+                                <td className="py-3.5 px-4 text-slate-300 font-mono text-[11px]">{p.customer_phone || '—'}</td>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                                 <td className="py-3.5 px-4">
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-200">
                                     {p.payment_method}
                                   </span>
                                 </td>
+<<<<<<< HEAD
                                 <td className="py-3.5 px-4 font-black text-emerald-400">â‚¹{p.amount}</td>
                                 <td className="py-3.5 px-4 font-mono text-[10px] text-slate-400 max-w-[130px] truncate" title={gwOrdId || 'N/A'}>
                                   {gwOrdId || 'â€”'}
@@ -1794,6 +1876,18 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                                 <td className="py-3.5 px-4 text-[10px] font-mono text-slate-300">
                                   {p.verification_status || (p.payment_method === 'COD' ? 'cod_pending' : 'pending')}
                                   {p.signature_verified ? ' âœ“' : ''}
+=======
+                                <td className="py-3.5 px-4 font-black text-emerald-400">₹{p.amount}</td>
+                                <td className="py-3.5 px-4 font-mono text-[10px] text-slate-400 max-w-[130px] truncate" title={gwOrdId || 'N/A'}>
+                                  {gwOrdId || '—'}
+                                </td>
+                                <td className="py-3.5 px-4 font-mono text-[10px] text-purple-300 max-w-[130px] truncate" title={gwPayId || 'N/A'}>
+                                  {gwPayId || '—'}
+                                </td>
+                                <td className="py-3.5 px-4 text-[10px] font-mono text-slate-300">
+                                  {p.verification_status || (p.payment_method === 'COD' ? 'cod_pending' : 'pending')}
+                                  {p.signature_verified ? ' ✓' : ''}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                                 </td>
                                 <td className="py-3.5 px-4">
                                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${badge.darkClass}`}>
@@ -1863,12 +1957,20 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                                 </span>
                               </div>
                               <span className="text-xs font-bold text-white block mt-1">{sub.customer_name}</span>
+<<<<<<< HEAD
                               <span className="text-[11px] text-slate-400 block">{sub.customer_phone} â€¢ {sub.customer_email}</span>
+=======
+                              <span className="text-[11px] text-slate-400 block">{sub.customer_phone} • {sub.customer_email}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                             </div>
 
                             <div className="text-right">
                               <span className="text-[10px] text-slate-400 block font-medium">Claimed Amount</span>
+<<<<<<< HEAD
                               <span className="text-lg font-black text-emerald-400">â‚¹{sub.amount}</span>
+=======
+                              <span className="text-lg font-black text-emerald-400">₹{sub.amount}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                             </div>
                           </div>
 
@@ -1899,19 +2001,33 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           {sub.screenshot_url && (
                             <div className="flex items-center gap-3 bg-slate-950/60 p-2.5 rounded-2xl border border-slate-800">
                               <img
+<<<<<<< HEAD
                                 src={`${BACKEND_URL}${sub.screenshot_url}`}
                                 alt="Payment Screenshot"
                                 className="w-16 h-16 object-cover rounded-xl border border-slate-700 cursor-pointer hover:opacity-80 transition-opacity"
                                 onClick={() => setSelectedScreenshotModal(`${BACKEND_URL}${sub.screenshot_url}`)}
+=======
+                                src={`http://localhost:5000${sub.screenshot_url}`}
+                                alt="Payment Screenshot"
+                                className="w-16 h-16 object-cover rounded-xl border border-slate-700 cursor-pointer hover:opacity-80 transition-opacity"
+                                onClick={() => setSelectedScreenshotModal(`http://localhost:5000${sub.screenshot_url}`)}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                               />
                               <div className="flex-1">
                                 <span className="text-xs font-bold text-white block">Payment Screenshot Attached</span>
                                 <button
                                   type="button"
+<<<<<<< HEAD
                                   onClick={() => setSelectedScreenshotModal(`${BACKEND_URL}${sub.screenshot_url}`)}
                                   className="text-[11px] text-purple-400 hover:text-purple-300 font-medium underline mt-0.5"
                                 >
                                   View full screenshot ðŸ”
+=======
+                                  onClick={() => setSelectedScreenshotModal(`http://localhost:5000${sub.screenshot_url}`)}
+                                  className="text-[11px] text-purple-400 hover:text-purple-300 font-medium underline mt-0.5"
+                                >
+                                  View full screenshot 🔍
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                                 </button>
                               </div>
                             </div>
@@ -2039,7 +2155,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                             />
                             {settings.upi_qr_image && (
                               <div className="flex items-center gap-2">
+<<<<<<< HEAD
                                 <span className="text-[11px] text-emerald-400 font-bold">âœ“ Custom QR Active</span>
+=======
+                                <span className="text-[11px] text-emerald-400 font-bold">✓ Custom QR Active</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                                 <button
                                   type="button"
                                   onClick={() => setSettings({ ...settings, upi_qr_image: '' })}
@@ -2076,7 +2196,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                               />
                             </div>
                             <div className="flex flex-col justify-center p-3 rounded-xl bg-slate-950 border border-slate-800">
+<<<<<<< HEAD
                               <span className="text-[11px] font-bold text-emerald-400">ðŸ”’ Secret Keys Server-Protected</span>
+=======
+                              <span className="text-[11px] font-bold text-emerald-400">🔒 Secret Keys Server-Protected</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                               <span className="text-[10px] text-slate-400 mt-0.5">
                                 RAZORPAY_KEY_SECRET & WEBHOOK_SECRET stay exclusively in backend <code>.env</code>.
                               </span>
@@ -2201,7 +2325,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                         <div className="mt-5 p-4 bg-white rounded-3xl shadow-xl inline-block border-4 border-purple-500/20">
                           {settings.upi_qr_image ? (
                             <img
+<<<<<<< HEAD
                               src={`${BACKEND_URL}${settings.upi_qr_image}`}
+=======
+                              src={`http://localhost:5000${settings.upi_qr_image}`}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                               alt="Uploaded Merchant QR Code"
                               className="w-40 h-40 object-contain rounded-xl"
                             />
@@ -2227,7 +2355,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                       </div>
 
                       <div className="mt-6 p-3 rounded-2xl bg-purple-950/40 border border-purple-500/20 text-[10px] text-purple-200 w-full text-left">
+<<<<<<< HEAD
                         <span className="font-bold block mb-0.5">ðŸ“± Mobile Scan Verification:</span>
+=======
+                        <span className="font-bold block mb-0.5">📱 Mobile Scan Verification:</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                         <span>Open Google Pay, PhonePe, or Paytm camera on your phone to scan and test this live QR code.</span>
                       </div>
                     </div>
@@ -2336,6 +2468,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                       <div className="mt-4 pt-4 border-t border-slate-800 space-y-1 text-xs">
                         <div className="flex justify-between">
                           <span className="text-slate-400">Discount Value:</span>
+<<<<<<< HEAD
                           <span className="font-bold text-white">{cp.discount_type === 'PERCENTAGE' ? `${cp.discount_value}%` : `â‚¹${cp.discount_value}`}</span>
                         </div>
                         <div className="flex justify-between">
@@ -2345,6 +2478,17 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                         <div className="flex justify-between">
                           <span className="text-slate-400">Max Cap:</span>
                           <span className="font-bold text-white">â‚¹{cp.max_discount}</span>
+=======
+                          <span className="font-bold text-white">{cp.discount_type === 'PERCENTAGE' ? `${cp.discount_value}%` : `₹${cp.discount_value}`}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Min Order:</span>
+                          <span className="font-bold text-white">₹{cp.min_order_value}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Max Cap:</span>
+                          <span className="font-bold text-white">₹{cp.max_discount}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                         </div>
                       </div>
                     </div>
@@ -2650,7 +2794,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
               <form onSubmit={handleSaveSettings} className="space-y-5">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
+<<<<<<< HEAD
                     <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Delivery Fee (â‚¹)</label>
+=======
+                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Delivery Fee (₹)</label>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                     <input
                       type="number"
                       value={settings.delivery_fee || 35}
@@ -2659,7 +2807,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                     />
                   </div>
                   <div>
+<<<<<<< HEAD
                     <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Platform Convenience Fee (â‚¹)</label>
+=======
+                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Platform Convenience Fee (₹)</label>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                     <input
                       type="number"
                       value={settings.platform_fee || 5}
@@ -2813,6 +2965,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Customer Phone:</span>
+<<<<<<< HEAD
                 <span className="font-mono text-white">{selectedTransaction.customer_phone || 'â€”'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
@@ -2822,6 +2975,17 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
               <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Total Amount:</span>
                 <span className="font-black text-emerald-400 text-sm">â‚¹{selectedTransaction.amount} {selectedTransaction.currency || 'INR'}</span>
+=======
+                <span className="font-mono text-white">{selectedTransaction.customer_phone || '—'}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-800/60">
+                <span className="text-slate-400">Customer Email:</span>
+                <span className="text-slate-300">{selectedTransaction.customer_email || '—'}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-800/60">
+                <span className="text-slate-400">Total Amount:</span>
+                <span className="font-black text-emerald-400 text-sm">₹{selectedTransaction.amount} {selectedTransaction.currency || 'INR'}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Payment Method:</span>
@@ -2835,21 +2999,37 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Razorpay Order ID:</span>
+<<<<<<< HEAD
                 <code className="font-mono text-purple-300">{selectedTransaction.razorpay_order_id || 'â€”'}</code>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Razorpay Payment ID:</span>
                 <code className="font-mono text-emerald-400">{selectedTransaction.razorpay_payment_id || 'â€”'}</code>
+=======
+                <code className="font-mono text-purple-300">{selectedTransaction.razorpay_order_id || '—'}</code>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-800/60">
+                <span className="text-slate-400">Razorpay Payment ID:</span>
+                <code className="font-mono text-emerald-400">{selectedTransaction.razorpay_payment_id || '—'}</code>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Cryptographic Signature:</span>
                 <span className="font-mono text-[10px] text-slate-500 truncate max-w-[200px]" title={selectedTransaction.razorpay_signature}>
+<<<<<<< HEAD
                   {selectedTransaction.razorpay_signature || 'â€”'}
+=======
+                  {selectedTransaction.razorpay_signature || '—'}
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Captured At:</span>
+<<<<<<< HEAD
                 <span className="text-slate-300">{selectedTransaction.captured_at ? new Date(selectedTransaction.captured_at).toLocaleString() : 'â€”'}</span>
+=======
+                <span className="text-slate-300">{selectedTransaction.captured_at ? new Date(selectedTransaction.captured_at).toLocaleString() : '—'}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-slate-400">Initiated At:</span>
@@ -2983,7 +3163,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                   {selectedOrderDetails.items?.map(it => (
                     <div key={it.id} className="flex justify-between py-1 border-b border-slate-800/40">
                       <span>{it.quantity}x {it.name}</span>
+<<<<<<< HEAD
                       <span className="font-bold text-white">â‚¹{it.item_total}</span>
+=======
+                      <span className="font-bold text-white">₹{it.item_total}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                     </div>
                   ))}
                 </div>
@@ -2991,7 +3175,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
 
               <div className="p-3 rounded-2xl bg-purple-950/40 border border-purple-500/30 flex justify-between font-black text-sm text-purple-200">
                 <span>Grand Total Paid:</span>
+<<<<<<< HEAD
                 <span className="text-emerald-400">â‚¹{selectedOrderDetails.grand_total}</span>
+=======
+                <span className="text-emerald-400">₹{selectedOrderDetails.grand_total}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
               </div>
             </div>
 
@@ -3041,7 +3229,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                   {selectedCustomerDetails.orders.map(o => (
                     <div key={o.id} className="flex justify-between p-2 rounded-xl bg-slate-950">
                       <span>#{o.order_number} ({o.restaurant_name})</span>
+<<<<<<< HEAD
                       <span className="font-bold text-emerald-400">â‚¹{o.grand_total}</span>
+=======
+                      <span className="font-bold text-emerald-400">₹{o.grand_total}</span>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                     </div>
                   ))}
                 </div>
@@ -3127,7 +3319,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                   />
                 </div>
                 <div>
+<<<<<<< HEAD
                   <label className="block text-slate-300 font-bold mb-1">Cost for Two (â‚¹)</label>
+=======
+                  <label className="block text-slate-300 font-bold mb-1">Cost for Two (₹)</label>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                   <input
                     type="number"
                     value={newRestForm.cost_for_two}
@@ -3204,7 +3400,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
+<<<<<<< HEAD
                   <label className="block text-slate-300 font-bold mb-1">Price (â‚¹)</label>
+=======
+                  <label className="block text-slate-300 font-bold mb-1">Price (₹)</label>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                   <input
                     type="number"
                     required
@@ -3214,7 +3414,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                   />
                 </div>
                 <div>
+<<<<<<< HEAD
                   <label className="block text-slate-300 font-bold mb-1">Original Price (â‚¹)</label>
+=======
+                  <label className="block text-slate-300 font-bold mb-1">Original Price (₹)</label>
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
                   <input
                     type="number"
                     value={newFoodForm.original_price}
@@ -3514,4 +3718,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
     </div>
   );
 }
+<<<<<<< HEAD
 
+=======
+>>>>>>> 1d1d60a1cf7a134fda7e699e97349a93772c6e5c
