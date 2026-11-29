@@ -11,16 +11,24 @@ function authenticateToken(req, res, next) {
     return res.status(401).json({ error: 'Access token required' });
   }
 
-  jwt.verify(token, JWT_SECRET, (err, decoded) => {
+  jwt.verify(token, JWT_SECRET, async (err, decoded) => {
     if (err) {
       return res.status(403).json({ error: 'Invalid or expired token' });
     }
-    const user = db.prepare('SELECT id, name, email, phone, role, avatar FROM users WHERE id = ?').get(decoded.id);
-    if (!user) {
-      return res.status(401).json({ error: 'User no longer exists' });
+    try {
+      const user = await db.getOne(
+        'SELECT id, name, email, phone, role, avatar FROM users WHERE id = $1',
+        [decoded.id]
+      );
+      if (!user) {
+        return res.status(401).json({ error: 'User no longer exists' });
+      }
+      req.user = user;
+      next();
+    } catch (dbErr) {
+      console.error('Auth middleware DB error:', dbErr);
+      return res.status(500).json({ error: 'Authentication verification failed' });
     }
-    req.user = user;
-    next();
   });
 }
 

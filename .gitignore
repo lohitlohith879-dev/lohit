@@ -41,3 +41,6 @@ server/audit_test.ps1
 # Backup files created during development
 *.backup
 *.before-deploy-backup
+
+# Backup folder
+server-sqlite-backup-20261129/

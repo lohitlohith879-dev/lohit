@@ -3,10 +3,15 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('./db');
 
 async function seed() {
-  console.log('Seeding Snakky database...');
+  console.log('Seeding Snakky Neon PostgreSQL database...');
+  await db.verifyConnection();
+  await db.initDB();
 
   // Clear existing data in correct FK order
-  db.exec(`
+  await db.query(`
+    DELETE FROM complaints;
+    DELETE FROM manual_payments;
+    DELETE FROM banners;
     DELETE FROM notifications;
     DELETE FROM favorites;
     DELETE FROM reviews;
@@ -35,53 +40,62 @@ async function seed() {
   const ownerDosaId = 'usr-owner-04';
   const ownerChineseId = 'usr-owner-05';
   const ownerDessertId = 'usr-owner-06';
-  
+
   const riderRahulId = 'usr-rider-01';
   const riderPriyaId = 'usr-rider-02';
 
   const customerArunId = 'usr-cust-01';
   const customerSnehaId = 'usr-cust-02';
 
-  const insertUser = db.prepare(`
-    INSERT INTO users (id, name, email, phone, password_hash, role, avatar, is_verified)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-  `);
+  const insertUser = {
+    run: (...args) => db.run(
+      `INSERT INTO users (id, name, email, phone, password_hash, role, avatar, is_verified)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 1)`,
+      args
+    )
+  };
 
-  insertUser.run(adminId, 'SNAKKY Super Admin', 'admin@snakky.com', '+91 9876543210', adminPasswordHash, 'admin', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80');
-  insertUser.run(ownerBiryaniId, 'Vikram Meghana', 'owner.biryani@snakky.com', '+91 9811122233', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80');
-  insertUser.run(ownerPizzaId, 'Marco Toscano', 'owner.pizza@snakky.com', '+91 9822233344', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80');
-  insertUser.run(ownerBurgerId, 'Farhan Seigneur', 'owner.burger@snakky.com', '+91 9833344455', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=300&q=80');
-  insertUser.run(ownerDosaId, 'Raghavendra Rao', 'owner.dosa@snakky.com', '+91 9844455566', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=300&q=80');
-  insertUser.run(ownerChineseId, 'Chef Lin Chen', 'owner.chinese@snakky.com', '+91 9855566677', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=300&q=80');
-  insertUser.run(ownerDessertId, 'Sofia Rossi', 'owner.dessert@snakky.com', '+91 9866677788', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(adminId, 'SNAKKY Super Admin', 'admin@snakky.com', '+91 9876543210', adminPasswordHash, 'admin', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(ownerBiryaniId, 'Vikram Meghana', 'owner.biryani@snakky.com', '+91 9811122233', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(ownerPizzaId, 'Marco Toscano', 'owner.pizza@snakky.com', '+91 9822233344', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(ownerBurgerId, 'Farhan Seigneur', 'owner.burger@snakky.com', '+91 9833344455', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(ownerDosaId, 'Raghavendra Rao', 'owner.dosa@snakky.com', '+91 9844455566', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(ownerChineseId, 'Chef Lin Chen', 'owner.chinese@snakky.com', '+91 9855566677', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(ownerDessertId, 'Sofia Rossi', 'owner.dessert@snakky.com', '+91 9866677788', passwordHash, 'restaurant', 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80');
 
-  insertUser.run(riderRahulId, 'Rahul Sharma', 'rider.rahul@snakky.com', '+91 9911223344', passwordHash, 'delivery', 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80');
-  insertUser.run(riderPriyaId, 'Priya Nair', 'rider.priya@snakky.com', '+91 9922334455', passwordHash, 'delivery', 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(riderRahulId, 'Rahul Sharma', 'rider.rahul@snakky.com', '+91 9911223344', passwordHash, 'delivery', 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(riderPriyaId, 'Priya Nair', 'rider.priya@snakky.com', '+91 9922334455', passwordHash, 'delivery', 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80');
 
-  insertUser.run(customerArunId, 'Arun Kumar', 'customer.arun@snakky.com', '+91 9711223344', passwordHash, 'customer', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80');
-  insertUser.run(customerSnehaId, 'Sneha Reddy', 'customer.sneha@snakky.com', '+91 9722334455', passwordHash, 'customer', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(customerArunId, 'Arun Kumar', 'customer.arun@snakky.com', '+91 9711223344', passwordHash, 'customer', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80');
+  await insertUser.run(customerSnehaId, 'Sneha Reddy', 'customer.sneha@snakky.com', '+91 9722334455', passwordHash, 'customer', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80');
 
   // 2. Delivery Partners Details
-  const insertDeliveryPartner = db.prepare(`
-    INSERT INTO delivery_partners (id, user_id, vehicle_type, vehicle_number, driving_license, is_online, is_available, current_lat, current_lng, rating, total_deliveries, total_earnings)
-    VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?)
-  `);
+  const insertDeliveryPartner = {
+    run: (...args) => db.run(
+      `INSERT INTO delivery_partners (id, user_id, vehicle_type, vehicle_number, driving_license, is_online, is_available, current_lat, current_lng, rating, total_deliveries, total_earnings)
+       VALUES ($1, $2, $3, $4, $5, 1, 1, $6, $7, $8, $9, $10)`,
+      args
+    )
+  };
 
   const dp1Id = 'dp-01';
   const dp2Id = 'dp-02';
-  insertDeliveryPartner.run(dp1Id, riderRahulId, 'Hero Splendor Plus', 'KA-01-EQ-4491', 'DL-KA012020003412', 12.9716, 77.5946, 4.9, 148, 6420);
-  insertDeliveryPartner.run(dp2Id, riderPriyaId, 'Ather 450X EV', 'KA-04-AB-1288', 'DL-KA042021008912', 12.9780, 77.6400, 4.8, 92, 4150);
+  await insertDeliveryPartner.run(dp1Id, riderRahulId, 'Hero Splendor Plus', 'KA-01-EQ-4491', 'DL-KA012020003412', 12.9716, 77.5946, 4.9, 148, 6420);
+  await insertDeliveryPartner.run(dp2Id, riderPriyaId, 'Ather 450X EV', 'KA-04-AB-1288', 'DL-KA042021008912', 12.9780, 77.6400, 4.8, 92, 4150);
 
   // 3. Customer Saved Addresses
-  const insertAddress = db.prepare(`
-    INSERT INTO addresses (id, user_id, label, address_line, landmark, city, postal_code, latitude, longitude, is_default, contact_phone)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+  const insertAddress = {
+    run: (...args) => db.run(
+      `INSERT INTO addresses (id, user_id, label, address_line, landmark, city, postal_code, latitude, longitude, is_default, contact_phone)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      args
+    )
+  };
   const addr1 = 'addr-01';
   const addr2 = 'addr-02';
-  insertAddress.run(addr1, customerArunId, 'Home', 'Flat 402, Sunshine Heights, 12th Main, HAL 2nd Stage, Indiranagar', 'Near Sony Signal', 'Bangalore', '560038', 12.9784, 77.6408, 1, '+91 9711223344');
-  insertAddress.run(addr2, customerArunId, 'Work', '4th Floor, Tech Innovation Park, Outer Ring Road, Bellandur', 'Opposite EcoSpace', 'Bangalore', '560103', 12.9260, 77.6762, 0, '+91 9711223344');
-  insertAddress.run('addr-03', customerSnehaId, 'Home', 'Villa 18, Palm Meadows, Whitefield Main Road', 'Behind Forum Value Mall', 'Bangalore', '560066', 12.9698, 77.7499, 1, '+91 9722334455');
+  await insertAddress.run(addr1, customerArunId, 'Home', 'Flat 402, Sunshine Heights, 12th Main, HAL 2nd Stage, Indiranagar', 'Near Sony Signal', 'Bangalore', '560038', 12.9784, 77.6408, 1, '+91 9711223344');
+  await insertAddress.run(addr2, customerArunId, 'Work', '4th Floor, Tech Innovation Park, Outer Ring Road, Bellandur', 'Opposite EcoSpace', 'Bangalore', '560103', 12.9260, 77.6762, 0, '+91 9711223344');
+  await insertAddress.run('addr-03', customerSnehaId, 'Home', 'Villa 18, Palm Meadows, Whitefield Main Road', 'Behind Forum Value Mall', 'Bangalore', '560066', 12.9698, 77.7499, 1, '+91 9722334455');
 
   // 4. Categories (10 requested categories)
   const categories = [
@@ -97,11 +111,14 @@ async function seed() {
     { id: 'cat-snacks', name: 'Snacks', slug: 'snacks', image_url: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=500&q=80', description: 'Crispy samosas, loaded nachos, peri-peri fries & quick bites' },
   ];
 
-  const insertCategory = db.prepare(`
-    INSERT INTO categories (id, name, slug, image_url, description, is_active, sort_order)
-    VALUES (?, ?, ?, ?, ?, 1, ?)
-  `);
-  categories.forEach((c, idx) => insertCategory.run(c.id, c.name, c.slug, c.image_url, c.description, idx + 1));
+  for (let idx = 0; idx < categories.length; idx++) {
+    const c = categories[idx];
+    await db.run(
+      `INSERT INTO categories (id, name, slug, image_url, description, is_active, sort_order)
+       VALUES ($1, $2, $3, $4, $5, 1, $6)`,
+      [c.id, c.name, c.slug, c.image_url, c.description, idx + 1]
+    );
+  }
 
   // 5. Restaurants
   const restaurants = [
@@ -257,28 +274,27 @@ async function seed() {
     }
   ];
 
-  const insertRestaurant = db.prepare(`
-    INSERT INTO restaurants (
-      id, owner_id, name, slug, description, address, city, latitude, longitude,
-      phone, email, banner_url, logo_url, rating, total_ratings, delivery_time_min,
-      delivery_time_max, min_order_amount, cost_for_two, cuisines, is_pure_veg,
-      is_active, is_approved, opening_time, closing_time
-    ) VALUES (
-      ?, ?, ?, ?, ?, ?, ?, ?, ?,
-      ?, ?, ?, ?, ?, ?, ?,
-      ?, ?, ?, ?, ?,
-      1, 1, ?, ?
-    )
-  `);
-
-  restaurants.forEach(r => {
-    insertRestaurant.run(
-      r.id, r.owner_id, r.name, r.slug, r.description, r.address, r.city, r.latitude, r.longitude,
-      r.phone, r.email, r.banner_url, r.logo_url, r.rating, r.total_ratings, r.delivery_time_min,
-      r.delivery_time_max, r.min_order_amount, r.cost_for_two, r.cuisines, r.is_pure_veg,
-      r.opening_time, r.closing_time
+  for (const r of restaurants) {
+    await db.run(
+      `INSERT INTO restaurants (
+        id, owner_id, name, slug, description, address, city, latitude, longitude,
+        phone, email, banner_url, logo_url, rating, total_ratings, delivery_time_min,
+        delivery_time_max, min_order_amount, cost_for_two, cuisines, is_pure_veg,
+        is_active, is_approved, opening_time, closing_time
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11, $12, $13, $14, $15, $16,
+        $17, $18, $19, $20, $21,
+        1, 1, $22, $23
+      )`,
+      [
+        r.id, r.owner_id, r.name, r.slug, r.description, r.address, r.city, r.latitude, r.longitude,
+        r.phone, r.email, r.banner_url, r.logo_url, r.rating, r.total_ratings, r.delivery_time_min,
+        r.delivery_time_max, r.min_order_amount, r.cost_for_two, r.cuisines, r.is_pure_veg,
+        r.opening_time, r.closing_time
+      ]
     );
-  });
+  }
 
   // 6. Food Items with Customizations
   const foodItems = [
@@ -711,25 +727,24 @@ async function seed() {
     }
   ];
 
-  const insertFood = db.prepare(`
-    INSERT INTO food_items (
-      id, restaurant_id, category_id, name, description, price, original_price,
-      image_url, is_veg, is_available, is_bestseller, preparation_time, calories,
-      customization_options
-    ) VALUES (
-      ?, ?, ?, ?, ?, ?, ?,
-      ?, ?, 1, ?, ?, ?,
-      ?
-    )
-  `);
-
-  foodItems.forEach(f => {
-    insertFood.run(
-      f.id, f.restaurant_id, f.category_id, f.name, f.description, f.price, f.original_price,
-      f.image_url, f.is_veg, f.is_bestseller, f.preparation_time, f.calories,
-      f.customization_options
+  for (const f of foodItems) {
+    await db.run(
+      `INSERT INTO food_items (
+        id, restaurant_id, category_id, name, description, price, original_price,
+        image_url, is_veg, is_available, is_bestseller, preparation_time, calories,
+        customization_options
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7,
+        $8, $9, 1, $10, $11, $12,
+        $13
+      )`,
+      [
+        f.id, f.restaurant_id, f.category_id, f.name, f.description, f.price, f.original_price,
+        f.image_url, f.is_veg, f.is_bestseller, f.preparation_time, f.calories,
+        f.customization_options
+      ]
     );
-  });
+  }
 
   // 7. Coupons
   const coupons = [
@@ -739,85 +754,96 @@ async function seed() {
     { id: 'cp-04', code: 'FREEDEL', description: 'Free Delivery on orders above ₹249', discount_type: 'FLAT', discount_value: 35, min_order_value: 249, max_discount: 35 }
   ];
 
-  const insertCoupon = db.prepare(`
-    INSERT INTO coupons (id, code, description, discount_type, discount_value, min_order_value, max_discount, is_active, usage_count)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0)
-  `);
-  coupons.forEach(c => insertCoupon.run(c.id, c.code, c.description, c.discount_type, c.discount_value, c.min_order_value, c.max_discount));
+  for (const c of coupons) {
+    await db.run(
+      `INSERT INTO coupons (id, code, description, discount_type, discount_value, min_order_value, max_discount, is_active, usage_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 1, 0)`,
+      [c.id, c.code, c.description, c.discount_type, c.discount_value, c.min_order_value, c.max_discount]
+    );
+  }
 
   // 8. Sample completed orders and pending active orders
   const sampleOrderId = 'SNK-202611-7891';
-  db.prepare(`
-    INSERT INTO orders (
+  await db.run(
+    `INSERT INTO orders (
       id, user_id, restaurant_id, delivery_partner_id, address_id, delivery_address,
       status, delivery_instructions, payment_method, payment_status, subtotal,
       delivery_fee, tax, platform_fee, discount, coupon_code, grand_total,
       estimated_delivery_time, created_at
     ) VALUES (
-      ?, ?, 'rest-01', ?, ?, 'Flat 402, Sunshine Heights, Indiranagar, Bangalore',
+      $1, $2, 'rest-01', $3, $4, 'Flat 402, Sunshine Heights, Indiranagar, Bangalore',
       'out_for_delivery', 'Please ring bell and leave with security if unavailable',
       'UPI', 'paid', 670, 35, 33.5, 5, 100, 'SNAKKY50', 643.5,
-      '25 mins', DATETIME('now', '-15 minutes')
-    )
-  `).run(sampleOrderId, customerArunId, dp1Id, addr1);
+      '25 mins', NOW() - INTERVAL '15 minutes'
+    )`,
+    [sampleOrderId, customerArunId, dp1Id, addr1]
+  );
 
-  db.prepare(`
-    INSERT INTO order_items (id, order_id, food_item_id, name, price, quantity, customizations, item_total)
-    VALUES (?, ?, 'food-01', 'Meghana Special Boneless Chicken Biryani', 360, 1, '{"Portion Size":"Regular (Serves 1-2)","Spice Level":"Authentic Andhra Fiery Hot"}', 360)
-  `).run(uuidv4(), sampleOrderId);
+  await db.run(
+    `INSERT INTO order_items (id, order_id, food_item_id, name, price, quantity, customizations, item_total)
+     VALUES ($1, $2, 'food-01', 'Meghana Special Boneless Chicken Biryani', 360, 1, '{"Portion Size":"Regular (Serves 1-2)","Spice Level":"Authentic Andhra Fiery Hot"}', 360)`,
+    [uuidv4(), sampleOrderId]
+  );
 
-  db.prepare(`
-    INSERT INTO order_items (id, order_id, food_item_id, name, price, quantity, customizations, item_total)
-    VALUES (?, ?, 'food-02', 'Paneer 65 Dum Biryani', 310, 1, '{"Portion Size":"Regular"}', 310)
-  `).run(uuidv4(), sampleOrderId);
+  await db.run(
+    `INSERT INTO order_items (id, order_id, food_item_id, name, price, quantity, customizations, item_total)
+     VALUES ($1, $2, 'food-02', 'Paneer 65 Dum Biryani', 310, 1, '{"Portion Size":"Regular"}', 310)`,
+    [uuidv4(), sampleOrderId]
+  );
 
-  db.prepare(`
-    INSERT INTO payments (id, order_id, user_id, payment_method, razorpay_payment_id, amount, status)
-    VALUES (?, ?, ?, 'UPI', 'pay_mock_upi_9921', 643.5, 'paid')
-  `).run(uuidv4(), sampleOrderId, customerArunId);
+  await db.run(
+    `INSERT INTO payments (id, order_id, user_id, payment_method, razorpay_payment_id, amount, status)
+     VALUES ($1, $2, $3, 'UPI', 'pay_mock_upi_9921', 643.5, 'paid')`,
+    [uuidv4(), sampleOrderId, customerArunId]
+  );
 
   // Sample Past Completed Order for Sneha
   const pastOrderId = 'SNK-202611-4120';
-  db.prepare(`
-    INSERT INTO orders (
+  await db.run(
+    `INSERT INTO orders (
       id, user_id, restaurant_id, delivery_partner_id, address_id, delivery_address,
       status, delivery_instructions, payment_method, payment_status, subtotal,
       delivery_fee, tax, platform_fee, discount, grand_total, created_at
     ) VALUES (
-      ?, ?, 'rest-02', ?, 'addr-03', 'Villa 18, Palm Meadows, Whitefield, Bangalore',
+      $1, $2, 'rest-02', $3, 'addr-03', 'Villa 18, Palm Meadows, Whitefield, Bangalore',
       'delivered', 'Ring doorbell twice', 'CARD', 'paid', 545, 0, 27.25, 5, 50, 527.25,
-      DATETIME('now', '-2 days')
-    )
-  `).run(pastOrderId, customerSnehaId, dp2Id);
+      NOW() - INTERVAL '2 days'
+    )`,
+    [pastOrderId, customerSnehaId, dp2Id]
+  );
 
-  db.prepare(`
-    INSERT INTO order_items (id, order_id, food_item_id, name, price, quantity, customizations, item_total)
-    VALUES (?, ?, 'food-04', 'Truffle Funghi & Mozzarella Woodfired Pizza', 545, 1, '{"Crust Size":"Medium 10 inch"}', 545)
-  `).run(uuidv4(), pastOrderId);
+  await db.run(
+    `INSERT INTO order_items (id, order_id, food_item_id, name, price, quantity, customizations, item_total)
+     VALUES ($1, $2, 'food-04', 'Truffle Funghi & Mozzarella Woodfired Pizza', 545, 1, '{"Crust Size":"Medium 10 inch"}', 545)`,
+    [uuidv4(), pastOrderId]
+  );
 
-  db.prepare(`
-    INSERT INTO reviews (id, order_id, user_id, restaurant_id, rating, food_rating, delivery_rating, review_text)
-    VALUES (?, ?, ?, 'rest-02', 5, 5, 5, 'The truffle pizza was out of this world! Piping hot and delivered in under 25 mins.')
-  `).run(uuidv4(), pastOrderId, customerSnehaId);
+  await db.run(
+    `INSERT INTO reviews (id, order_id, user_id, restaurant_id, rating, food_rating, delivery_rating, review_text)
+     VALUES ($1, $2, $3, 'rest-02', 5, 5, 5, 'The truffle pizza was out of this world! Piping hot and delivered in under 25 mins.')`,
+    [uuidv4(), pastOrderId, customerSnehaId]
+  );
 
   // Favorites
-  db.prepare(`INSERT OR IGNORE INTO favorites (user_id, restaurant_id) VALUES (?, ?)`).run(customerArunId, 'rest-01');
-  db.prepare(`INSERT OR IGNORE INTO favorites (user_id, restaurant_id) VALUES (?, ?)`).run(customerArunId, 'rest-04');
-  db.prepare(`INSERT OR IGNORE INTO favorites (user_id, restaurant_id) VALUES (?, ?)`).run(customerSnehaId, 'rest-02');
+  await db.run(`INSERT INTO favorites (user_id, restaurant_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [customerArunId, 'rest-01']);
+  await db.run(`INSERT INTO favorites (user_id, restaurant_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [customerArunId, 'rest-04']);
+  await db.run(`INSERT INTO favorites (user_id, restaurant_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [customerSnehaId, 'rest-02']);
 
   // Notifications
-  db.prepare(`
-    INSERT INTO notifications (id, user_id, title, message, type, is_read, link)
-    VALUES (?, ?, 'Order Out for Delivery! 🛵', 'Rahul Sharma is on the way with your Meghana Royal Biryani feast.', 'order', 0, '/track/SNK-202611-7891')
-  `).run(uuidv4(), customerArunId);
+  await db.run(
+    `INSERT INTO notifications (id, user_id, title, message, type, is_read, link)
+     VALUES ($1, $2, 'Order Out for Delivery! 🛵', 'Rahul Sharma is on the way with your Meghana Royal Biryani feast.', 'order', 0, '/track/SNK-202611-7891')`,
+    [uuidv4(), customerArunId]
+  );
 
   // Platform settings
-  db.prepare(`INSERT INTO settings (key, value) VALUES ('platform_fee', '5')`).run();
-  db.prepare(`INSERT INTO settings (key, value) VALUES ('base_delivery_fee', '35')`).run();
-  db.prepare(`INSERT INTO settings (key, value) VALUES ('gst_rate', '0.05')`).run();
-  db.prepare(`INSERT INTO settings (key, value) VALUES ('commission_rate', '0.15')`).run();
+  await db.run(`INSERT INTO settings (key, value) VALUES ('platform_fee', '5') ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value`);
+  await db.run(`INSERT INTO settings (key, value) VALUES ('base_delivery_fee', '35') ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value`);
+  await db.run(`INSERT INTO settings (key, value) VALUES ('gst_rate', '0.05') ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value`);
+  await db.run(`INSERT INTO settings (key, value) VALUES ('commission_rate', '0.15') ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value`);
 
   console.log('Database seeded successfully!');
+  await db.pool.end();
 }
 
 seed().catch(err => {

@@ -12,11 +12,11 @@ function generateOrderId() {
 }
 
 // Create new order from user's current cart
-router.post('/create', authenticateToken, (req, res) => {
+router.post('/create', authenticateToken, async (req, res) => {
   try {
     const { addressId, deliveryInstructions = '', paymentMethod = 'UPI' } = req.body;
 
-    const cart = db.prepare('SELECT * FROM carts WHERE user_id = ?').get(req.user.id);
+    const cart = await db.getOne('SELECT * FROM carts WHERE user_id = $1', [req.user.id]);
     if (!cart || !cart.restaurant_id) {
       return res.status(400).json({ error: 'Cart is empty' });
     }
@@ -26,110 +26,108 @@ router.post('/create', authenticateToken, (req, res) => {
       return res.status(400).json({ error: 'Cart has no items' });
     }
 
-    // Get address
     let addressSnapshot = 'Indiranagar, Bangalore';
     if (addressId) {
-      const addr = db.prepare('SELECT * FROM addresses WHERE id = ?').get(addressId);
+      const addr = await db.getOne('SELECT * FROM addresses WHERE id = $1', [addressId]);
       if (addr) {
         addressSnapshot = `${addr.label}: ${addr.address_line}, ${addr.landmark ? addr.landmark + ', ' : ''}${addr.city} - ${addr.postal_code}`;
       }
     }
 
     const orderId = generateOrderId();
-    const isCOD = paymentMethod === 'COD';
-    const initialPaymentStatus = isCOD ? 'pending' : 'pending';
+    const initialPaymentStatus = 'pending';
 
-    // Insert order in transaction
-    const insertTransaction = db.transaction(() => {
-      db.prepare(`
-        INSERT INTO orders (
+    await db.transaction(async (tx) => {
+      await tx.run(
+        `INSERT INTO orders (
           id, user_id, restaurant_id, address_id, delivery_address,
           status, delivery_instructions, payment_method, payment_status,
           subtotal, delivery_fee, tax, platform_fee, discount, coupon_code,
           grand_total, estimated_delivery_time
         ) VALUES (
-          ?, ?, ?, ?, ?,
-          'placed', ?, ?, ?,
-          ?, ?, ?, ?, ?, ?,
-          ?, '30-40 mins'
-        )
-      `).run(
-        orderId,
-        req.user.id,
-        cart.restaurant_id,
-        addressId || null,
-        addressSnapshot,
-        deliveryInstructions,
-        paymentMethod,
-        initialPaymentStatus,
-        cart.subtotal,
-        cart.delivery_fee,
-        cart.tax,
-        cart.platform_fee,
-        cart.discount,
-        cart.coupon_code,
-        cart.grand_total
-      );
-
-      // Insert Order Items
-      const insertItem = db.prepare(`
-        INSERT INTO order_items (id, order_id, food_item_id, name, price, quantity, customizations, item_total)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-
-      items.forEach(it => {
-        insertItem.run(
-          'oi-' + uuidv4().substring(0, 8),
+          $1, $2, $3, $4, $5,
+          'placed', $6, $7, $8,
+          $9, $10, $11, $12, $13, $14,
+          $15, '30-40 mins'
+        )`,
+        [
           orderId,
-          it.foodItemId,
-          it.name,
-          it.price,
-          it.quantity,
-          JSON.stringify(it.customizations || {}),
-          it.itemTotal
-        );
-      });
-
-      // Insert Payment Record
-      db.prepare(`
-        INSERT INTO payments (id, order_id, user_id, payment_method, razorpay_order_id, amount, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        'pay-' + uuidv4().substring(0, 8),
-        orderId,
-        req.user.id,
-        paymentMethod,
-        'rzp_order_' + orderId,
-        cart.grand_total,
-        isCOD ? 'pending' : 'pending'
+          req.user.id,
+          cart.restaurant_id,
+          addressId || null,
+          addressSnapshot,
+          deliveryInstructions,
+          paymentMethod,
+          initialPaymentStatus,
+          cart.subtotal,
+          cart.delivery_fee,
+          cart.tax,
+          cart.platform_fee,
+          cart.discount,
+          cart.coupon_code,
+          cart.grand_total
+        ]
       );
 
-      // Clear user cart
-      db.prepare(`
-        UPDATE carts
-        SET items = '[]',
-            restaurant_id = NULL,
-            subtotal = 0,
-            delivery_fee = 0,
-            tax = 0,
-            discount = 0,
-            coupon_code = NULL,
-            grand_total = 0
-        WHERE id = ?
-      `).run(cart.id);
+      for (const it of items) {
+        await tx.run(
+          `INSERT INTO order_items (id, order_id, food_item_id, name, price, quantity, customizations, item_total)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            'oi-' + uuidv4().substring(0, 8),
+            orderId,
+            it.foodItemId,
+            it.name,
+            it.price,
+            it.quantity,
+            JSON.stringify(it.customizations || {}),
+            it.itemTotal
+          ]
+        );
+      }
 
-      // If coupon used, increment usage count
+      await tx.run(
+        `INSERT INTO payments (id, order_id, user_id, payment_method, razorpay_order_id, amount, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          'pay-' + uuidv4().substring(0, 8),
+          orderId,
+          req.user.id,
+          paymentMethod,
+          'rzp_order_' + orderId,
+          cart.grand_total,
+          'pending'
+        ]
+      );
+
+      await tx.run(
+        `UPDATE carts
+         SET items = '[]',
+             restaurant_id = NULL,
+             subtotal = 0,
+             delivery_fee = 0,
+             tax = 0,
+             discount = 0,
+             coupon_code = NULL,
+             grand_total = 0
+         WHERE id = $1`,
+        [cart.id]
+      );
+
       if (cart.coupon_code) {
-        db.prepare('UPDATE coupons SET usage_count = usage_count + 1 WHERE code = ?').run(cart.coupon_code);
+        await tx.run(
+          'UPDATE coupons SET usage_count = usage_count + 1 WHERE code = $1',
+          [cart.coupon_code]
+        );
       }
     });
 
-    insertTransaction();
+    const order = await db.getOne('SELECT * FROM orders WHERE id = $1', [orderId]);
+    const restaurant = await db.getOne(
+      'SELECT id, name, logo_url, phone, address FROM restaurants WHERE id = $1',
+      [order.restaurant_id]
+    );
 
-    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
-    const restaurant = db.prepare('SELECT id, name, logo_url, phone, address FROM restaurants WHERE id = ?').get(order.restaurant_id);
-
-    // Broadcast new order to restaurant room and admin room via socket
     if (req.io) {
       req.io.to(`restaurant_${order.restaurant_id}`).emit('restaurant:new_order', { order, restaurant });
       req.io.to('admin_room').emit('admin:new_order', { order, restaurant });
@@ -143,7 +141,7 @@ router.post('/create', authenticateToken, (req, res) => {
       },
       razorpayOrder: {
         id: 'rzp_order_' + orderId,
-        amount: Math.round(order.grand_total * 100), // in paise
+        amount: Math.round(order.grand_total * 100),
         currency: 'INR'
       }
     });
@@ -154,32 +152,37 @@ router.post('/create', authenticateToken, (req, res) => {
 });
 
 // Verify Payment Status
-router.post('/verify-payment', authenticateToken, (req, res) => {
+router.post('/verify-payment', authenticateToken, async (req, res) => {
   try {
     const { orderId, paymentId, signature, status = 'success' } = req.body;
-    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
+    const order = await db.getOne('SELECT * FROM orders WHERE id = $1', [orderId]);
     if (!order) {
       return res.status(404).json({ error: 'Order not found' });
     }
 
     if (status === 'success') {
-      db.prepare(`
-        UPDATE orders
-        SET payment_status = 'paid', updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(orderId);
+      await db.transaction(async (tx) => {
+        await tx.run(
+          `UPDATE orders
+           SET payment_status = 'paid', updated_at = NOW()
+           WHERE id = $1`,
+          [orderId]
+        );
 
-      db.prepare(`
-        UPDATE payments
-        SET razorpay_payment_id = ?, razorpay_signature = ?, status = 'paid'
-        WHERE order_id = ?
-      `).run(paymentId || 'pay_' + uuidv4().substring(0, 8), signature || 'sig_verified', orderId);
+        await tx.run(
+          `UPDATE payments
+           SET razorpay_payment_id = $1, razorpay_signature = $2, status = 'paid'
+           WHERE order_id = $3`,
+          [paymentId || 'pay_' + uuidv4().substring(0, 8), signature || 'sig_verified', orderId]
+        );
 
-      // Add customer notification
-      db.prepare(`
-        INSERT INTO notifications (id, user_id, title, message, type, link)
-        VALUES (?, ?, 'Payment Confirmed! 🎉', 'Your payment of ₹' || ? || ' for order ' || ? || ' was successful.', 'order', ?)
-      `).run(uuidv4(), req.user.id, order.grand_total, orderId, `/track/${orderId}`);
+        const notifMessage = `Your payment of ₹${order.grand_total} for order ${orderId} was successful.`;
+        await tx.run(
+          `INSERT INTO notifications (id, user_id, title, message, type, link)
+           VALUES ($1, $2, 'Payment Confirmed! 🎉', $3, 'order', $4)`,
+          [uuidv4(), req.user.id, notifMessage, `/track/${orderId}`]
+        );
+      });
 
       if (req.io) {
         req.io.to(`order_${orderId}`).emit('order:payment_verified', { orderId, status: 'paid' });
@@ -188,12 +191,8 @@ router.post('/verify-payment', authenticateToken, (req, res) => {
 
       res.json({ message: 'Payment verified and confirmed', orderId, status: 'paid' });
     } else {
-      db.prepare(`
-        UPDATE orders SET payment_status = 'failed' WHERE id = ?
-      `).run(orderId);
-      db.prepare(`
-        UPDATE payments SET status = 'failed' WHERE order_id = ?
-      `).run(orderId);
+      await db.run(`UPDATE orders SET payment_status = 'failed' WHERE id = $1`, [orderId]);
+      await db.run(`UPDATE payments SET status = 'failed' WHERE order_id = $1`, [orderId]);
       res.status(400).json({ error: 'Payment failed or declined' });
     }
   } catch (err) {
@@ -203,174 +202,210 @@ router.post('/verify-payment', authenticateToken, (req, res) => {
 });
 
 // Get user order history
-router.get('/', authenticateToken, (req, res) => {
-  const orders = db.prepare(`
-    SELECT o.*, r.name as restaurant_name, r.logo_url as restaurant_logo, r.address as restaurant_address,
-           r.phone as restaurant_phone
-    FROM orders o
-    JOIN restaurants r ON o.restaurant_id = r.id
-    WHERE o.user_id = ?
-    ORDER BY o.created_at DESC
-  `).all(req.user.id);
+router.get('/', authenticateToken, async (req, res) => {
+  try {
+    const orders = await db.getAll(
+      `SELECT o.*, r.name AS restaurant_name, r.logo_url AS restaurant_logo, r.address AS restaurant_address,
+              r.phone AS restaurant_phone
+       FROM orders o
+       JOIN restaurants r ON o.restaurant_id = r.id
+       WHERE o.user_id = $1
+       ORDER BY o.created_at DESC`,
+      [req.user.id]
+    );
 
-  // Attach items to each order
-  const ordersWithItems = orders.map(ord => {
-    const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(ord.id).map(it => ({
-      ...it,
-      customizations: JSON.parse(it.customizations || '{}')
-    }));
-    return { ...ord, items };
-  });
+    const ordersWithItems = await Promise.all(
+      orders.map(async (ord) => {
+        const rawItems = await db.getAll('SELECT * FROM order_items WHERE order_id = $1', [ord.id]);
+        const items = rawItems.map(it => ({
+          ...it,
+          customizations: JSON.parse(it.customizations || '{}')
+        }));
+        return { ...ord, items };
+      })
+    );
 
-  res.json(ordersWithItems);
+    res.json(ordersWithItems);
+  } catch (err) {
+    console.error('Order history error:', err);
+    res.status(500).json({ error: 'Failed to fetch order history' });
+  }
 });
 
 // Get single order details with full tracking snapshot
-router.get('/:id', (req, res) => {
-  const { id } = req.params;
-  const order = db.prepare(`
-    SELECT o.*,
-           r.name as restaurant_name, r.logo_url as restaurant_logo, r.banner_url as restaurant_banner,
-           r.address as restaurant_address, r.latitude as restaurant_lat, r.longitude as restaurant_lng,
-           r.phone as restaurant_phone,
-           u.name as customer_name, u.phone as customer_phone
-    FROM orders o
-    JOIN restaurants r ON o.restaurant_id = r.id
-    JOIN users u ON o.user_id = u.id
-    WHERE o.id = ?
-  `).get(id);
+router.get('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const order = await db.getOne(
+      `SELECT o.*,
+              r.name AS restaurant_name, r.logo_url AS restaurant_logo, r.banner_url AS restaurant_banner,
+              r.address AS restaurant_address, r.latitude AS restaurant_lat, r.longitude AS restaurant_lng,
+              r.phone AS restaurant_phone,
+              u.name AS customer_name, u.phone AS customer_phone
+       FROM orders o
+       JOIN restaurants r ON o.restaurant_id = r.id
+       JOIN users u ON o.user_id = u.id
+       WHERE o.id = $1`,
+      [id]
+    );
 
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found' });
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    const rawItems = await db.getAll('SELECT * FROM order_items WHERE order_id = $1', [order.id]);
+    const items = rawItems.map(it => ({
+      ...it,
+      customizations: JSON.parse(it.customizations || '{}')
+    }));
+
+    let deliveryPartner = null;
+    if (order.delivery_partner_id) {
+      deliveryPartner = await db.getOne(
+        `SELECT dp.*, u.name AS partner_name, u.phone AS partner_phone, u.avatar AS partner_avatar
+         FROM delivery_partners dp
+         JOIN users u ON dp.user_id = u.id
+         WHERE dp.id = $1`,
+        [order.delivery_partner_id]
+      );
+    }
+
+    const review = await db.getOne('SELECT * FROM reviews WHERE order_id = $1', [order.id]);
+
+    res.json({
+      order,
+      items,
+      deliveryPartner,
+      review
+    });
+  } catch (err) {
+    console.error('Fetch order detail error:', err);
+    res.status(500).json({ error: 'Failed to fetch order details' });
   }
-
-  const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id).map(it => ({
-    ...it,
-    customizations: JSON.parse(it.customizations || '{}')
-  }));
-
-  let deliveryPartner = null;
-  if (order.delivery_partner_id) {
-    deliveryPartner = db.prepare(`
-      SELECT dp.*, u.name as partner_name, u.phone as partner_phone, u.avatar as partner_avatar
-      FROM delivery_partners dp
-      JOIN users u ON dp.user_id = u.id
-      WHERE dp.id = ?
-    `).get(order.delivery_partner_id);
-  }
-
-  // Check if review already exists
-  const review = db.prepare('SELECT * FROM reviews WHERE order_id = ?').get(order.id);
-
-  res.json({
-    order,
-    items,
-    deliveryPartner,
-    review
-  });
 });
 
-// Cancel Order (if within acceptable window)
-router.post('/:id/cancel', authenticateToken, (req, res) => {
-  const { id } = req.params;
-  const { reason = 'Changed my mind' } = req.body;
-  const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+// Cancel Order
+router.post('/:id/cancel', authenticateToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reason = 'Changed my mind' } = req.body;
+    const order = await db.getOne('SELECT * FROM orders WHERE id = $1', [id]);
 
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found' });
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    if (order.user_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Unauthorized to cancel this order' });
+    }
+
+    if (['out_for_delivery', 'delivered'].includes(order.status)) {
+      return res.status(400).json({ error: 'Order cannot be cancelled once it is out for delivery' });
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.run(
+        `UPDATE orders
+         SET status = 'cancelled', cancel_reason = $1, updated_at = NOW()
+         WHERE id = $2`,
+        [reason, id]
+      );
+
+      if (order.payment_status === 'paid') {
+        await tx.run("UPDATE payments SET status = 'refunded' WHERE order_id = $1", [id]);
+        await tx.run("UPDATE orders SET payment_status = 'refunded' WHERE id = $1", [id]);
+      }
+    });
+
+    if (req.io) {
+      req.io.to(`order_${id}`).emit('order:status_update', { orderId: id, status: 'cancelled', reason });
+      req.io.to(`restaurant_${order.restaurant_id}`).emit('restaurant:order_cancelled', { orderId: id });
+      req.io.to('admin_room').emit('admin:order_cancelled', { orderId: id });
+    }
+
+    res.json({ message: 'Order cancelled successfully', refundInitiated: order.payment_status === 'paid' });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to cancel order' });
   }
-
-  if (order.user_id !== req.user.id && req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'Unauthorized to cancel this order' });
-  }
-
-  if (['out_for_delivery', 'delivered'].includes(order.status)) {
-    return res.status(400).json({ error: 'Order cannot be cancelled once it is out for delivery' });
-  }
-
-  db.prepare(`
-    UPDATE orders
-    SET status = 'cancelled', cancel_reason = ?, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ?
-  `).run(reason, id);
-
-  if (order.payment_status === 'paid') {
-    db.prepare("UPDATE payments SET status = 'refunded' WHERE order_id = ?").run(id);
-    db.prepare("UPDATE orders SET payment_status = 'refunded' WHERE id = ?").run(id);
-  }
-
-  if (req.io) {
-    req.io.to(`order_${id}`).emit('order:status_update', { orderId: id, status: 'cancelled', reason });
-    req.io.to(`restaurant_${order.restaurant_id}`).emit('restaurant:order_cancelled', { orderId: id });
-    req.io.to('admin_room').emit('admin:order_cancelled', { orderId: id });
-  }
-
-  res.json({ message: 'Order cancelled successfully', refundInitiated: order.payment_status === 'paid' });
 });
 
 // Submit Review
-router.post('/:id/review', authenticateToken, (req, res) => {
-  const { id } = req.params;
-  const { rating, foodRating, deliveryRating, reviewText } = req.body;
+router.post('/:id/review', authenticateToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { rating, foodRating, deliveryRating, reviewText } = req.body;
 
-  const order = db.prepare('SELECT * FROM orders WHERE id = ? AND user_id = ?').get(id, req.user.id);
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found' });
+    const order = await db.getOne('SELECT * FROM orders WHERE id = $1 AND user_id = $2', [id, req.user.id]);
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    const existing = await db.getOne('SELECT id FROM reviews WHERE order_id = $1', [id]);
+    if (existing) {
+      return res.status(400).json({ error: 'Review already submitted for this order' });
+    }
+
+    const reviewId = 'rev-' + uuidv4().substring(0, 8);
+    await db.run(
+      `INSERT INTO reviews (id, order_id, user_id, restaurant_id, rating, food_rating, delivery_rating, review_text)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [reviewId, id, req.user.id, order.restaurant_id, rating, foodRating || rating, deliveryRating || rating, reviewText || '']
+    );
+
+    const avgStat = await db.getOne(
+      'SELECT AVG(rating)::float AS avg_rating, COUNT(*)::int AS count FROM reviews WHERE restaurant_id = $1',
+      [order.restaurant_id]
+    );
+    if (avgStat && avgStat.count > 0) {
+      await db.run(
+        'UPDATE restaurants SET rating = ROUND(CAST($1 AS numeric), 1), total_ratings = total_ratings + 1 WHERE id = $2',
+        [avgStat.avg_rating, order.restaurant_id]
+      );
+    }
+
+    res.status(201).json({ message: 'Thank you for your rating and review!', reviewId });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to submit review' });
   }
-
-  const existing = db.prepare('SELECT id FROM reviews WHERE order_id = ?').get(id);
-  if (existing) {
-    return res.status(400).json({ error: 'Review already submitted for this order' });
-  }
-
-  const reviewId = 'rev-' + uuidv4().substring(0, 8);
-  db.prepare(`
-    INSERT INTO reviews (id, order_id, user_id, restaurant_id, rating, food_rating, delivery_rating, review_text)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(reviewId, id, req.user.id, order.restaurant_id, rating, foodRating || rating, deliveryRating || rating, reviewText || '');
-
-  // Recalculate restaurant overall rating
-  const avgStat = db.prepare('SELECT AVG(rating) as avg_rating, COUNT(*) as count FROM reviews WHERE restaurant_id = ?').get(order.restaurant_id);
-  if (avgStat && avgStat.count > 0) {
-    db.prepare('UPDATE restaurants SET rating = ROUND(?, 1), total_ratings = total_ratings + 1 WHERE id = ?')
-      .run(avgStat.avg_rating, order.restaurant_id);
-  }
-
-  res.status(201).json({ message: 'Thank you for your rating and review!', reviewId });
 });
 
 // Download / View Invoice data
-router.get('/:id/invoice', (req, res) => {
-  const { id } = req.params;
-  const order = db.prepare(`
-    SELECT o.*, r.name as restaurant_name, r.address as restaurant_address, r.phone as restaurant_phone,
-           u.name as customer_name, u.email as customer_email, u.phone as customer_phone
-    FROM orders o
-    JOIN restaurants r ON o.restaurant_id = r.id
-    JOIN users u ON o.user_id = u.id
-    WHERE o.id = ?
-  `).get(id);
+router.get('/:id/invoice', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const order = await db.getOne(
+      `SELECT o.*, r.name AS restaurant_name, r.address AS restaurant_address, r.phone AS restaurant_phone,
+              u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone
+       FROM orders o
+       JOIN restaurants r ON o.restaurant_id = r.id
+       JOIN users u ON o.user_id = u.id
+       WHERE o.id = $1`,
+      [id]
+    );
 
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found' });
-  }
-
-  const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-  const payment = db.prepare('SELECT * FROM payments WHERE order_id = ?').get(order.id);
-
-  res.json({
-    invoiceNumber: 'INV-' + order.id,
-    order,
-    items,
-    payment,
-    platform: {
-      name: 'SNAKKY Foods Technologies India Pvt Ltd',
-      tagline: 'Cravings Delivered to Your Doorstep',
-      gstin: '29ABCDE1234F1Z5',
-      supportEmail: 'support@snakky.com',
-      website: 'https://snakky.delivery'
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
     }
-  });
+
+    const items = await db.getAll('SELECT * FROM order_items WHERE order_id = $1', [order.id]);
+    const payment = await db.getOne('SELECT * FROM payments WHERE order_id = $1', [order.id]);
+
+    res.json({
+      invoiceNumber: 'INV-' + order.id,
+      order,
+      items,
+      payment,
+      platform: {
+        name: 'SNAKKY Foods Technologies India Pvt Ltd',
+        tagline: 'Cravings Delivered to Your Doorstep',
+        gstin: '29ABCDE1234F1Z5',
+        supportEmail: 'support@snakky.com',
+        website: 'https://snakky.delivery'
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to generate invoice' });
+  }
 });
 
 module.exports = router;

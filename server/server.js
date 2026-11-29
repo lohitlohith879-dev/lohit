@@ -104,9 +104,9 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/payments', paymentRoutes);
 
 // ─── Public platform settings (used by frontend checkout) ─────────────────────
-app.get('/api/platform/settings', (req, res) => {
+app.get('/api/platform/settings', async (req, res) => {
   try {
-    const rows = db.prepare('SELECT key, value FROM settings').all();
+    const rows = await db.getAll('SELECT key, value FROM settings');
     const map = {};
     rows.forEach(r => { map[r.key] = r.value; });
 
@@ -139,15 +139,26 @@ app.get('/api/platform/settings', (req, res) => {
 });
 
 // ─── Health check ─────────────────────────────────────────────────────────────
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'online',
-    platform: 'SNAKKY',
-    database: 'SQLite (better-sqlite3)',
-    version: '2.0.0',
-    timestamp: new Date().toISOString(),
-    env: process.env.NODE_ENV || 'development'
-  });
+app.get('/api/health', async (req, res) => {
+  try {
+    await db.getOne('SELECT 1 AS ok');
+    res.json({
+      status: 'online',
+      platform: 'SNAKKY',
+      database: 'PostgreSQL (Neon)',
+      version: '2.0.0',
+      timestamp: new Date().toISOString(),
+      env: process.env.NODE_ENV || 'development'
+    });
+  } catch (err) {
+    res.status(503).json({
+      status: 'degraded',
+      platform: 'SNAKKY',
+      database: 'PostgreSQL (Neon) — disconnected',
+      error: err.message,
+      timestamp: new Date().toISOString()
+    });
+  }
 });
 
 // ─── 404 handler ──────────────────────────────────────────────────────────────
@@ -196,10 +207,22 @@ io.on('connection', (socket) => {
   });
 });
 
-// ─── Start server ─────────────────────────────────────────────────────────────
-const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-  console.log(`🍕 SNAKKY Backend (SQLite) running on port ${PORT}`);
-  console.log(`   NODE_ENV: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`   CORS origins: ${allowedOrigins.join(', ')}`);
-});
+// ─── Start server after verifying Neon PostgreSQL & initializing schema ─────
+const PORT = process.env.PORT || 5099;
+
+async function startServer() {
+  try {
+    await db.verifyConnection();
+    await db.initDB();
+    server.listen(PORT, () => {
+      console.log(`🍕 SNAKKY Backend (Neon PostgreSQL) running on port ${PORT}`);
+      console.log(`   NODE_ENV: ${process.env.NODE_ENV || 'development'}`);
+      console.log(`   CORS origins: ${allowedOrigins.join(', ')}`);
+    });
+  } catch (err) {
+    console.error('❌ Failed to start SNAKKY backend:', err.message);
+    process.exit(1);
+  }
+}
+
+startServer();

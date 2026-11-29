@@ -1,7 +1,7 @@
 {
   "name": "snakky-server",
   "version": "2.0.0",
-  "description": "SNAKKY — SQLite backend with Razorpay, Cloudinary, Socket.IO",
+  "description": "SNAKKY — Neon PostgreSQL backend with Razorpay, Cloudinary, Socket.IO",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -12,7 +12,8 @@
   "keywords": [
     "food-ordering",
     "delivery",
-    "sqlite",
+    "postgresql",
+    "neon",
     "express",
     "socket.io"
   ],
@@ -21,7 +22,6 @@
   "type": "commonjs",
   "dependencies": {
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^13.2.0",
     "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -30,6 +30,7 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
+    "pg": "^8.23.1",
     "razorpay": "^2.9.8",
     "socket.io": "^4.8.4",
     "uuid": "^14.0.3"
