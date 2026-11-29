@@ -66,7 +66,7 @@ In another terminal:
 ```bash
 npm run client
 ```
-Open **`http://localhost:5173`** in your browser.
+Open **`https://snakky12.vercel.app`** in your browser.
 
 ---
 
