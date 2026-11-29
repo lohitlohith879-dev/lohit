@@ -4,9 +4,10 @@ import { io } from 'socket.io-client';
 // Falls back to stripping /api from VITE_API_URL, or localhost for development.
 const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL ||
-  (import.meta.env.VITE_API_URL
-    ? import.meta.env.VITE_API_URL.replace('/api', '')
-    : 'http://localhost:5099');
+  (import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace('/api', '') : '');
+if (!SOCKET_URL) {
+  throw new Error('VITE_SOCKET_URL or VITE_API_URL environment variable is required for Socket.IO connection');
+}
 
 export const socket = io(SOCKET_URL, {
   autoConnect: true,
