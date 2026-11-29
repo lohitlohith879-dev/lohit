@@ -1,9 +1,43 @@
-﻿node_modules/
+﻿# Dependencies — never commit these
+node_modules/
 **/node_modules/
+
+# Environment / secrets — never commit real .env files
 .env
 .env.*
 !.env.example
+
+# Build output
 dist/
 build/
 coverage/
+
+# Logs
 *.log
+npm-debug.log*
+yarn-debug.log*
+
+# SQLite databases (contain real user data)
+*.db
+*.db-shm
+*.db-wal
+**/data/*.db
+**/data/*.db-shm
+**/data/*.db-wal
+
+# Uploaded files / local storage
+uploads/
+server/uploads/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/settings.json
+.idea/
+
+# Test artifacts (optional — keep .js but not .ps1 test harnesses)
+server/audit_test.ps1
+
+# Backup files created during development
+*.backup
+*.before-deploy-backup
