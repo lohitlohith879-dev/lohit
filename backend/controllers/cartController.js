@@ -119,7 +119,14 @@ exports.addToCart = async (req, res) => {
   const connection = await pool.getConnection();
   try {
     const foodItemId = req.body.foodItemId || req.body.food_id || req.body.foodId;
-    const { quantity = 1, customizations = {} } = req.body;
+    const rawQty = req.body.quantity !== undefined ? parseInt(req.body.quantity, 10) : 1;
+    const customizations = req.body.customizations || {};
+
+    if (!foodItemId || Number.isNaN(rawQty) || rawQty < 1 || rawQty > 99) {
+      connection.release();
+      return res.status(400).json({ success: false, error: 'Valid food item ID and quantity (1-99) are required.' });
+    }
+    const quantity = rawQty;
 
     const [foods] = await connection.query('SELECT * FROM food_items WHERE id = ?', [foodItemId]);
     if (foods.length === 0) {
@@ -190,7 +197,11 @@ exports.addToCart = async (req, res) => {
  */
 exports.updateItem = async (req, res) => {
   try {
-    const { cartItemId, quantity } = req.body;
+    const { cartItemId } = req.body;
+    const quantity = parseInt(req.body.quantity, 10);
+    if (!cartItemId || Number.isNaN(quantity) || quantity > 99) {
+      return res.status(400).json({ success: false, error: 'Valid cartItemId and quantity are required.' });
+    }
 
     const [carts] = await pool.query('SELECT id FROM carts WHERE user_id = ?', [req.user.id]);
     if (carts.length === 0) return res.status(404).json({ success: false, error: 'Cart not found.' });

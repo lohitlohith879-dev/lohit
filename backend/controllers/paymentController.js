@@ -1134,8 +1134,11 @@ exports.submitManualPayment = async (req, res) => {
     if (req.file) {
       const uploaded = await uploadImage(req.file, 'snakky_payments', 'screenshots');
       screenshotUrl = uploaded ? uploaded.url : `/uploads/screenshots/${req.file.filename}`;
-    } else if (req.body.screenshot_url) {
-      screenshotUrl = req.body.screenshot_url;
+    } else if (typeof req.body.screenshot_url === 'string') {
+      const rawUrl = req.body.screenshot_url.trim();
+      if (/^(https?:\/\/|\/uploads\/)/i.test(rawUrl)) {
+        screenshotUrl = rawUrl.slice(0, 500);
+      }
     }
 
     const currentSettings = await getPaymentSettingsMap();

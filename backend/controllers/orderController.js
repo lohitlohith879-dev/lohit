@@ -4,6 +4,20 @@ const { uploadImage } = require('../middleware/uploadMiddleware');
 const { notifyUser } = require('../utils/notificationHelper');
 const paymentController = require('./paymentController');
 
+async function canAccessOrder(user, order) {
+  if (!user || !order) return false;
+  if (user.role === 'admin' || order.user_id === user.id) return true;
+  if (user.role === 'restaurant') {
+    const [rests] = await pool.query('SELECT id FROM restaurants WHERE id = ? AND owner_id = ?', [order.restaurant_id, user.id]);
+    return rests.length > 0;
+  }
+  if (user.role === 'delivery' && order.delivery_partner_id) {
+    const [dps] = await pool.query('SELECT id FROM delivery_partners WHERE id = ? AND user_id = ?', [order.delivery_partner_id, user.id]);
+    return dps.length > 0;
+  }
+  return false;
+}
+
 /**
  * Place COD Order from Customer Cart (Strictly separated from Online Payments).
  * Online payments MUST initialize through POST /api/payments/create-order.
@@ -166,6 +180,9 @@ exports.getOrderById = async (req, res) => {
     }
 
     const order = orders[0];
+    if (!(await canAccessOrder(req.user, order))) {
+      return res.status(403).json({ success: false, error: 'Unauthorized to view this order.' });
+    }
 
     const [items] = await pool.query('SELECT * FROM order_items WHERE order_id = ?', [order.id]);
     const formattedItems = items.map(it => ({
@@ -466,6 +483,9 @@ exports.getInvoice = async (req, res) => {
     }
 
     const order = orders[0];
+    if (!(await canAccessOrder(req.user, order))) {
+      return res.status(403).json({ success: false, error: 'Unauthorized to view this invoice.' });
+    }
     const [items] = await pool.query('SELECT * FROM order_items WHERE order_id = ?', [order.id]);
     const [payments] = await pool.query('SELECT * FROM payments WHERE order_id = ? ORDER BY id DESC LIMIT 1', [order.id]);
 

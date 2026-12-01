@@ -61,11 +61,11 @@ export default function LiveOrderTrackerPage({ orderId, onBack }) {
   useEffect(() => {
     fetchOrder();
 
-    // Join Socket Room for this specific order
-    socket.emit('join:order', orderId);
+    // Join Socket Room for this specific order (and rejoin on reconnect)
+    const joinOrderRoom = () => socket.emit('join:order', orderId);
+    joinOrderRoom();
 
-    // Listen for status updates
-    socket.on('order:status_update', (data) => {
+    const handleStatusUpdate = (data) => {
       if (data.orderId === orderId) {
         setOrderDetails(prev => {
           if (!prev) return prev;
@@ -78,18 +78,22 @@ export default function LiveOrderTrackerPage({ orderId, onBack }) {
           };
         });
       }
-    });
+    };
 
-    // Listen for live GPS location updates from delivery partner
-    socket.on('delivery:location_update', (data) => {
+    const handleLocationUpdate = (data) => {
       if (data.latitude && data.longitude) {
         setRiderCoords({ lat: data.latitude, lng: data.longitude });
       }
-    });
+    };
+
+    socket.on('connect', joinOrderRoom);
+    socket.on('order:status_update', handleStatusUpdate);
+    socket.on('delivery:location_update', handleLocationUpdate);
 
     return () => {
-      socket.off('order:status_update');
-      socket.off('delivery:location_update');
+      socket.off('connect', joinOrderRoom);
+      socket.off('order:status_update', handleStatusUpdate);
+      socket.off('delivery:location_update', handleLocationUpdate);
     };
   }, [orderId]);
 

@@ -11,8 +11,8 @@ router.post('/verify-payment', authenticate, orderController.verifyPayment);
 
 // Customer order history & tracking
 router.get('/', authenticate, orderController.getOrderHistory);
-router.get('/:id', orderController.getOrderById);
-router.get('/:id/invoice', orderController.getInvoice);
+router.get('/:id', authenticate, orderController.getOrderById);
+router.get('/:id/invoice', authenticate, orderController.getInvoice);
 
 // Actions
 router.post('/:id/reorder', authenticate, orderController.reorder);

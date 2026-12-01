@@ -71,21 +71,23 @@ export default function RestaurantDashboardPage() {
   useEffect(() => {
     loadData();
 
-    // Listen for new orders in real time
-    socket.on('restaurant:new_order', (data) => {
-      // Play audio notification or reload orders
-      loadData();
-    });
+    const handleReconnect = () => {
+      if (restaurant?.id) {
+        socket.emit('join:restaurant', restaurant.id);
+      }
+    };
+    const handleNewOrCancelledOrder = () => loadData();
 
-    socket.on('restaurant:order_cancelled', () => {
-      loadData();
-    });
+    socket.on('connect', handleReconnect);
+    socket.on('restaurant:new_order', handleNewOrCancelledOrder);
+    socket.on('restaurant:order_cancelled', handleNewOrCancelledOrder);
 
     return () => {
-      socket.off('restaurant:new_order');
-      socket.off('restaurant:order_cancelled');
+      socket.off('connect', handleReconnect);
+      socket.off('restaurant:new_order', handleNewOrCancelledOrder);
+      socket.off('restaurant:order_cancelled', handleNewOrCancelledOrder);
     };
-  }, []);
+  }, [restaurant?.id]);
 
   const handleToggleOnline = async () => {
     if (!restaurant) return;

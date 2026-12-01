@@ -49,6 +49,11 @@ async function initDB() {
       `, [DB_NAME]);
 
       if (cols.length === 0) {
+        if (process.env.NODE_ENV === 'production') {
+          throw new Error(
+            'Legacy users table without "role" column detected in production. Refusing to drop production tables automatically.'
+          );
+        }
         console.log('🔄 Upgrading legacy database schema to modern Snakky relational structure...');
         await connection.query('SET FOREIGN_KEY_CHECKS = 0;');
         const legacyTables = [

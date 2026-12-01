@@ -1,44 +1,11 @@
 const express = require('express');
 const router = express.Router();
-const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
 const paymentController = require('../controllers/paymentController');
 const { authenticate, authorize } = require('../middleware/authMiddleware');
+const { createImageUpload } = require('../middleware/uploadMiddleware');
 
-// Configure Multer Storage for QR codes and screenshots
-const qrDir = path.join(__dirname, '..', 'uploads', 'qr');
-const screenshotDir = path.join(__dirname, '..', 'uploads', 'screenshots');
-
-[qrDir, screenshotDir].forEach(dir => {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-});
-
-const qrStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, qrDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || '.png';
-    cb(null, `qr_${Date.now()}${ext}`);
-  }
-});
-
-const screenshotStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, screenshotDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || '.jpg';
-    cb(null, `pay_ss_${Date.now()}_${Math.random().toString(36).substring(2, 6)}${ext}`);
-  }
-});
-
-const uploadQr = multer({
-  storage: qrStorage,
-  limits: { fileSize: 5 * 1024 * 1024 } // 5MB
-});
-
-const uploadScreenshot = multer({
-  storage: screenshotStorage,
-  limits: { fileSize: 10 * 1024 * 1024 } // 10MB
-});
+const uploadQr = createImageUpload({ subDir: 'qr', prefix: 'qr', maxSizeMb: 5 });
+const uploadScreenshot = createImageUpload({ subDir: 'screenshots', prefix: 'pay_ss', maxSizeMb: 10 });
 
 // ─── Customer Payment APIs ───
 // 1. Create Razorpay order (Trusted server-side amount calculation)

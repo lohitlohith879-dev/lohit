@@ -67,7 +67,9 @@ if (
   process.env.NODE_ENV === 'production' &&
   !process.env.DB_HOST &&
   !process.env.MYSQLHOST &&
-  !process.env.MYSQL_URL
+  !process.env.MYSQL_URL &&
+  !process.env.MYSQL_PUBLIC_URL &&
+  !(process.env.DATABASE_URL && /^mysql2?:\/\//i.test(process.env.DATABASE_URL))
 ) {
   console.warn('⚠️  Production MySQL host env vars (DB_HOST or MYSQLHOST) are not set; defaulting to localhost.');
 }

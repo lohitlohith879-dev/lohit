@@ -30,14 +30,40 @@ const storage = multer.diskStorage({
 const fileFilter = (req, file, cb) => {
   const allowed = /jpeg|jpg|png|webp|gif/;
   const ext = allowed.test(path.extname(file.originalname).toLowerCase());
-  const mime = allowed.test(file.mimetype);
+  const mime = allowed.test((file.mimetype || '').toLowerCase());
 
   if (ext && mime) {
     cb(null, true);
   } else {
-    cb(new Error('Only image files (jpeg, jpg, png, webp, gif) are permitted.'));
+    const err = new Error('Only image files (jpeg, jpg, png, webp, gif) are permitted.');
+    err.status = 400;
+    cb(err);
   }
 };
+
+function createImageUpload({ subDir = '', prefix = '', maxSizeMb = 5 } = {}) {
+  const targetDir = subDir ? path.join(uploadDir, subDir) : uploadDir;
+  if (!fs.existsSync(targetDir)) {
+    fs.mkdirSync(targetDir, { recursive: true });
+  }
+
+  const diskStorage = multer.diskStorage({
+    destination: (req, file, cb) => cb(null, targetDir),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      const safeExt = /\.(jpeg|jpg|png|webp|gif)$/.test(ext) ? ext : '.png';
+      const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+      const namePrefix = prefix || file.fieldname || 'img';
+      cb(null, `${namePrefix}_${uniqueSuffix}${safeExt}`);
+    }
+  });
+
+  return multer({
+    storage: diskStorage,
+    limits: { fileSize: maxSizeMb * 1024 * 1024 },
+    fileFilter
+  });
+}
 
 const upload = multer({
   storage,
@@ -115,5 +141,6 @@ async function uploadImage(file, folder = 'snakky_food', localSubDir = '') {
 module.exports = {
   upload,
   uploadImage,
+  createImageUpload,
   isCloudinaryConfigured
 };

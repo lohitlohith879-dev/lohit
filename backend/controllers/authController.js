@@ -13,7 +13,7 @@ exports.register = async (req, res) => {
   try {
     let { name, email, phone, password, role = 'customer' } = req.body;
 
-    if (!name || !email || !password) {
+    if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string' || !name.trim() || !email.trim() || !password) {
       return res.status(400).json({ success: false, error: 'Name, email, and password are required.' });
     }
 
@@ -97,7 +97,7 @@ exports.login = async (req, res) => {
   try {
     let { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return res.status(400).json({ success: false, error: 'Email and password are required.' });
     }
 
@@ -149,6 +149,26 @@ exports.login = async (req, res) => {
 exports.demoLogin = async (req, res) => {
   try {
     const { role } = req.body;
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    if (isProduction && process.env.ENABLE_DEMO_LOGIN !== 'true') {
+      return res.status(403).json({
+        success: false,
+        error: 'Demo login is disabled in production. Please sign in with email and password.'
+      });
+    }
+
+    if (isProduction && role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        error: 'Admin demo impersonation is disabled in production. Use administrator credentials.'
+      });
+    }
+
+    if (!['customer', 'restaurant', 'delivery', 'admin'].includes(role)) {
+      return res.status(400).json({ success: false, error: 'Invalid role requested.' });
+    }
+
     let [rows] = await pool.query('SELECT id, name, email, phone, role, avatar, status FROM users WHERE role = ? AND status = "active" LIMIT 1', [role]);
 
     if (rows.length === 0) {
@@ -262,8 +282,15 @@ exports.changePassword = async (req, res) => {
  */
 exports.forgotPassword = async (req, res) => {
   try {
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(503).json({
+        success: false,
+        error: 'Password reset via email OTP is not configured in production. Please contact support.'
+      });
+    }
+
     const { email } = req.body;
-    if (!email) {
+    if (typeof email !== 'string' || !email.trim()) {
       return res.status(400).json({ success: false, error: 'Email address is required.' });
     }
 
@@ -289,12 +316,23 @@ exports.forgotPassword = async (req, res) => {
  */
 exports.verifyOtp = async (req, res) => {
   try {
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(503).json({
+        success: false,
+        error: 'Password reset via email OTP is not configured in production. Please contact support.'
+      });
+    }
+
     const { email, otp, newPassword } = req.body;
     if (!otp || otp !== '482910') {
       return res.status(400).json({ success: false, error: 'Invalid or expired OTP code.' });
     }
 
-    if (newPassword && email) {
+    if (newPassword && typeof newPassword === 'string' && newPassword.length < 6) {
+      return res.status(400).json({ success: false, error: 'New password must be at least 6 characters long.' });
+    }
+
+    if (newPassword && typeof email === 'string' && email.trim()) {
       const salt = await bcrypt.genSalt(10);
       const hash = await bcrypt.hash(newPassword, salt);
       await pool.query('UPDATE users SET password_hash = ? WHERE email = ?', [hash, email.trim().toLowerCase()]);

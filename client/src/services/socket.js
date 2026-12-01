@@ -1,14 +1,17 @@
 import { io } from 'socket.io-client';
 import { BACKEND_URL } from './config';
 
-// VITE_SOCKET_URL should point to the backend root URL without /api (e.g. https://your-backend.up.railway.app)
-const SOCKET_URL = (import.meta.env.VITE_SOCKET_URL || BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '');
+// VITE_SOCKET_URL should point to the backend root URL without /api (e.g. https://YOUR-RENDER-BACKEND.onrender.com)
+const SOCKET_URL = ((import.meta.env.VITE_SOCKET_URL || BACKEND_URL || '').trim() || (import.meta.env.DEV ? 'http://localhost:5000' : '')).replace(/\/+$/, '');
 
-export const socket = io(SOCKET_URL, {
-  autoConnect: true,
+export const socket = io(SOCKET_URL || undefined, {
+  autoConnect: Boolean(SOCKET_URL),
+  withCredentials: true,
   reconnection: true,
-  reconnectionAttempts: 10,
+  reconnectionAttempts: Infinity,
   reconnectionDelay: 1000,
+  reconnectionDelayMax: 5000,
+  timeout: 20000,
   transports: ['websocket', 'polling']
 });
 

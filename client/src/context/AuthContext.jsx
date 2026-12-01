@@ -64,15 +64,18 @@ export function AuthProvider({ children }) {
   // Real-time user notifications via Socket.IO
   useEffect(() => {
     if (!user?.id) return;
-    socket.emit('join:user', user.id);
+    const joinUserRoom = () => socket.emit('join:user', user.id);
+    joinUserRoom();
 
     const handleNewNotification = (notif) => {
       if (!notif) return;
       setNotifications((prev) => [notif, ...prev].slice(0, 30));
     };
 
+    socket.on('connect', joinUserRoom);
     socket.on('user:notification', handleNewNotification);
     return () => {
+      socket.off('connect', joinUserRoom);
       socket.off('user:notification', handleNewNotification);
     };
   }, [user?.id]);

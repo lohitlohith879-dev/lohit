@@ -10,7 +10,6 @@ import {
   Trash2, Edit, Check, X, AlertTriangle, ArrowLeft, RefreshCw,
   Star, Download, TrendingUp, DollarSign, Clock, MapPin,
   Eye, CheckCircle2, ChevronRight, Filter, Phone, Mail,
-  ChevronDown, Sparkles, KeyRound, UserCheck, UserX, AlertCircle, Smartphone
   ChevronDown, Sparkles, KeyRound, UserCheck, UserX, AlertCircle, Smartphone, Crown
 } from 'lucide-react';
 
@@ -135,7 +134,6 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
       setLoading(true);
       const [
         met, ana, custs, rests, foods, cats, ords, partners,
-        pays, revBreakdown, cps, bnrs, revs, cmps, notifs, logs, stts
         pays, revBreakdown, cps, bnrs, revs, cmps, notifs, logs, stts, mems
       ] = await Promise.all([
         api.getAdminMetrics().catch(() => ({ metrics: {} })),
@@ -154,7 +152,6 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
         api.getAdminComplaints().catch(() => []),
         api.getAdminNotifications().catch(() => []),
         api.getAdminActivityLogs().catch(() => []),
-        api.getAdminSettings().catch(() => ({}))
         api.getAdminSettings().catch(() => ({})),
         api.getAdminMemberships().catch(() => ({ plans: [], subscriptions: [], stats: {} }))
       ]);
@@ -204,10 +201,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
     loadAllData();
 
     // Socket.IO Live Telemetry Sync
-    socket.emit('join:admin');
+    const joinAdminRoom = () => socket.emit('join:admin');
+    joinAdminRoom();
 
     const handleNewOrder = () => {
-      showToast('âš¡ Live Event: New customer order placed on platform!');
+      showToast('⚡ Live Event: New customer order placed on platform!');
       loadAllData();
     };
 
@@ -215,10 +213,12 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
       loadAllData();
     };
 
+    socket.on('connect', joinAdminRoom);
     socket.on('admin:new_order', handleNewOrder);
     socket.on('admin:order_updated', handleOrderUpdated);
 
     return () => {
+      socket.off('connect', joinAdminRoom);
       socket.off('admin:new_order', handleNewOrder);
       socket.off('admin:order_updated', handleOrderUpdated);
     };
@@ -2462,33 +2462,43 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {reviews.length > 0 ? (
                     reviews.map(r => (
-                      <div key={r.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col justify-between">
-                        <div key={r.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col justify-between gap-3">
-                          <div>
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-white text-xs">{r.user_name}</span>
-                              <div className="flex items-center gap-1 text-amber-400 text-xs font-bold">
-                                <Star className="w-3.5 h-3.5 fill-amber-400" />
-                                <span>{r.rating}/5</span>
-                              </div>
+                      <div key={r.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col justify-between gap-3">
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-white text-xs">{r.user_name}</span>
+                            <div className="flex items-center gap-1 text-amber-400 text-xs font-bold">
+                              <Star className="w-3.5 h-3.5 fill-amber-400" />
+                              <span>{r.rating}/5</span>
                             </div>
-                            <p className="text-xs text-slate-300 mt-2 italic">"{r.review_text}"</p>
-                            <span className="text-[10px] text-purple-400 mt-2 block font-semibold">{r.restaurant_name}</span>
-                            <div className="flex items-center justify-between mt-2">
-                              <span className="text-[10px] text-purple-400 font-semibold">{r.restaurant_name}</span>
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${r.is_approved === 0 ? 'bg-red-950 text-red-300' : 'bg-emerald-950 text-emerald-300'
-                                }`}>
-                                {r.is_approved === 0 ? 'Hidden' : 'Approved'}
-                              </span>
-                            </div>
-                            {Array.isArray(r.photos) && r.photos.length > 0 && (
-                              <div className="flex gap-1.5 mt-2">
-                                {r.photos.map((p, idx) => (
-                                  <img key={idx} src={resolveAssetUrl(p)} alt="Review" className="w-10 h-10 rounded-lg object-cover border border-slate-700" />
-                                ))}
-                              </div>
-                            )}
                           </div>
+                          <p className="text-xs text-slate-300 mt-2 italic">"{r.review_text}"</p>
+                          <div className="flex items-center justify-between mt-2">
+                            <span className="text-[10px] text-purple-400 font-semibold">{r.restaurant_name}</span>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${r.is_approved === 0 ? 'bg-red-950 text-red-300' : 'bg-emerald-950 text-emerald-300'
+                              }`}>
+                              {r.is_approved === 0 ? 'Hidden' : 'Approved'}
+                            </span>
+                          </div>
+                          {Array.isArray(r.photos) && r.photos.length > 0 && (
+                            <div className="flex gap-1.5 mt-2">
+                              {r.photos.map((p, idx) => (
+                                <img key={idx} src={resolveAssetUrl(p)} alt="Review" className="w-10 h-10 rounded-lg object-cover border border-slate-700" />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+                          <button
+                            onClick={async () => {
+                              const nextApproved = r.is_approved === 0;
+                              await api.moderateAdminReview(r.id, { is_approved: nextApproved });
+                              showToast(nextApproved ? 'Review approved & visible' : 'Review hidden from public page');
+                              setReviews(prev => prev.map(x => x.id === r.id ? { ...x, is_approved: nextApproved ? 1 : 0 } : x));
+                            }}
+                            className="text-xs font-bold text-amber-400 hover:text-amber-300"
+                          >
+                            {r.is_approved === 0 ? 'Approve Review' : 'Hide Review'}
+                          </button>
                           <button
                             onClick={async () => {
                               if (!confirm('Moderate and delete this review?')) return;
@@ -2496,517 +2506,493 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                               showToast('Review removed from platform');
                               setReviews(prev => prev.filter(x => x.id !== r.id));
                             }}
-                            className="mt-4 text-right text-xs font-bold text-red-400 hover:text-red-300"
+                            className="text-xs font-bold text-red-400 hover:text-red-300"
                           >
-                            Delete Review
+                            Delete
                           </button>
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                            <button
-                              onClick={async () => {
-                                const nextApproved = r.is_approved === 0;
-                                await api.moderateAdminReview(r.id, { is_approved: nextApproved });
-                                showToast(nextApproved ? 'Review approved & visible' : 'Review hidden from public page');
-                                setReviews(prev => prev.map(x => x.id === r.id ? { ...x, is_approved: nextApproved ? 1 : 0 } : x));
-                              }}
-                              className="text-xs font-bold text-amber-400 hover:text-amber-300"
-                            >
-                              {r.is_approved === 0 ? 'Approve Review' : 'Hide Review'}
-                            </button>
-                            <button
-                              onClick={async () => {
-                                if (!confirm('Moderate and delete this review?')) return;
-                                await api.deleteAdminReview(r.id);
-                                showToast('Review removed from platform');
-                                setReviews(prev => prev.filter(x => x.id !== r.id));
-                              }}
-                              className="text-xs font-bold text-red-400 hover:text-red-300"
-                            >
-                              Delete
-                            </button>
-                          </div>
                         </div>
-                        ))
-                        ) : (
-                        <div className="col-span-3 bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center text-slate-500 text-xs">
-                          No moderated complaints or flagged reviews pending.
-                        </div>
-                  )}
                       </div>
+                    ))
+                  ) : (
+                    <div className="col-span-3 bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center text-slate-500 text-xs">
+                      No moderated complaints or flagged reviews pending.
+                    </div>
+                  )}
+                </div>
               </div>
-
-              </div>
+            </div>
           )}
 
-              {/* ========================================================================= */}
-              {/* SECTION 16: SNAKKY GOLD MEMBERSHIP MANAGEMENT */}
-              {/* ========================================================================= */}
-              {activeSection === 'gold' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                      <h2 className="text-2xl font-black text-white flex items-center gap-2">
-                        <Crown className="w-6 h-6 text-amber-400" />
-                        <span>Snakky Gold Membership Suite</span>
-                      </h2>
-                      <p className="text-xs text-slate-400 mt-0.5">Manage Gold subscription plans, free-delivery thresholds, and active subscribers</p>
-                    </div>
-                  </div>
+          {/* ========================================================================= */}
+          {/* SECTION 16: SNAKKY GOLD MEMBERSHIP MANAGEMENT */}
+          {/* ========================================================================= */}
+          {activeSection === 'gold' && (
+            <div className="space-y-6 animate-in fade-in duration-300">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-black text-white flex items-center gap-2">
+                    <Crown className="w-6 h-6 text-amber-400" />
+                    <span>Snakky Gold Membership Suite</span>
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">Manage Gold subscription plans, free-delivery thresholds, and active subscribers</p>
+                </div>
+              </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5">
-                      <span className="text-[11px] font-bold text-slate-400 uppercase">Active Subscribers</span>
-                      <div className="text-2xl font-black text-amber-400 mt-1">{membershipData?.stats?.activeSubscribers || 0}</div>
-                    </div>
-                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5">
-                      <span className="text-[11px] font-bold text-slate-400 uppercase">Total Subscriptions</span>
-                      <div className="text-2xl font-black text-white mt-1">{membershipData?.stats?.totalSubscriptions || 0}</div>
-                    </div>
-                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5">
-                      <span className="text-[11px] font-bold text-slate-400 uppercase">Membership Revenue</span>
-                      <div className="text-2xl font-black text-emerald-400 mt-1">₹{membershipData?.stats?.membershipRevenue || 0}</div>
-                    </div>
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Active Subscribers</span>
+                  <div className="text-2xl font-black text-amber-400 mt-1">{membershipData?.stats?.activeSubscribers || 0}</div>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Total Subscriptions</span>
+                  <div className="text-2xl font-black text-white mt-1">{membershipData?.stats?.totalSubscriptions || 0}</div>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Membership Revenue</span>
+                  <div className="text-2xl font-black text-emerald-400 mt-1">₹{membershipData?.stats?.membershipRevenue || 0}</div>
+                </div>
+              </div>
 
-                  {/* Create New Gold Plan */}
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      try {
-                        await api.createAdminMembershipPlan(newPlanForm);
-                        showToast('Snakky Gold plan created');
-                        setNewPlanForm({ code: '', name: '', description: '', price: 149, duration_days: 30, free_delivery_min_order: 99, extra_discount_percent: 10 });
-                        loadAllData();
-                      } catch (err) {
-                        showToast(err.message, 'error');
-                      }
-                    }}
-                    className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4"
+              {/* Create New Gold Plan */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await api.createAdminMembershipPlan(newPlanForm);
+                    showToast('Snakky Gold plan created');
+                    setNewPlanForm({ code: '', name: '', description: '', price: 149, duration_days: 30, free_delivery_min_order: 99, extra_discount_percent: 10 });
+                    loadAllData();
+                  } catch (err) {
+                    showToast(err.message, 'error');
+                  }
+                }}
+                className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4"
+              >
+                <h3 className="text-sm font-black text-white">Add New Gold Plan</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Code (e.g. GOLD_VIP)"
+                    value={newPlanForm.code}
+                    onChange={(e) => setNewPlanForm({ ...newPlanForm, code: e.target.value })}
+                    className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Plan Name"
+                    value={newPlanForm.name}
+                    onChange={(e) => setNewPlanForm({ ...newPlanForm, name: e.target.value })}
+                    className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    required
+                    placeholder="Price (₹)"
+                    value={newPlanForm.price}
+                    onChange={(e) => setNewPlanForm({ ...newPlanForm, price: parseFloat(e.target.value) })}
+                    className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    required
+                    placeholder="Duration (days)"
+                    value={newPlanForm.duration_days}
+                    onChange={(e) => setNewPlanForm({ ...newPlanForm, duration_days: parseInt(e.target.value, 10) })}
+                    className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="number"
+                    placeholder="Free Delivery Min Order (₹)"
+                    value={newPlanForm.free_delivery_min_order}
+                    onChange={(e) => setNewPlanForm({ ...newPlanForm, free_delivery_min_order: parseFloat(e.target.value) })}
+                    className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    placeholder="Extra Gold Discount (%)"
+                    value={newPlanForm.extra_discount_percent}
+                    onChange={(e) => setNewPlanForm({ ...newPlanForm, extra_discount_percent: parseInt(e.target.value, 10) })}
+                    className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs"
                   >
-                    <h3 className="text-sm font-black text-white">Add New Gold Plan</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                      <input
-                        type="text"
-                        required
-                        placeholder="Code (e.g. GOLD_VIP)"
-                        value={newPlanForm.code}
-                        onChange={(e) => setNewPlanForm({ ...newPlanForm, code: e.target.value })}
-                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
-                      />
-                      <input
-                        type="text"
-                        required
-                        placeholder="Plan Name"
-                        value={newPlanForm.name}
-                        onChange={(e) => setNewPlanForm({ ...newPlanForm, name: e.target.value })}
-                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
-                      />
-                      <input
-                        type="number"
-                        required
-                        placeholder="Price (₹)"
-                        value={newPlanForm.price}
-                        onChange={(e) => setNewPlanForm({ ...newPlanForm, price: parseFloat(e.target.value) })}
-                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
-                      />
-                      <input
-                        type="number"
-                        required
-                        placeholder="Duration (days)"
-                        value={newPlanForm.duration_days}
-                        onChange={(e) => setNewPlanForm({ ...newPlanForm, duration_days: parseInt(e.target.value, 10) })}
-                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <input
-                        type="number"
-                        placeholder="Free Delivery Min Order (₹)"
-                        value={newPlanForm.free_delivery_min_order}
-                        onChange={(e) => setNewPlanForm({ ...newPlanForm, free_delivery_min_order: parseFloat(e.target.value) })}
-                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
-                      />
-                      <input
-                        type="number"
-                        placeholder="Extra Gold Discount (%)"
-                        value={newPlanForm.extra_discount_percent}
-                        onChange={(e) => setNewPlanForm({ ...newPlanForm, extra_discount_percent: parseInt(e.target.value, 10) })}
-                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
-                      />
+                    + Create Gold Plan
+                  </button>
+                </div>
+              </form>
+
+              {/* Plans List */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {(membershipData.plans || []).map((plan) => (
+                  <div key={plan.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-mono text-amber-400 font-bold">{plan.code}</span>
                       <button
-                        type="submit"
-                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs"
+                        onClick={async () => {
+                          await api.updateAdminMembershipPlan(plan.id, { is_active: !plan.is_active });
+                          showToast('Plan visibility updated');
+                          loadAllData();
+                        }}
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${plan.is_active ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                          }`}
                       >
-                        + Create Gold Plan
+                        {plan.is_active ? 'Active' : 'Disabled'}
                       </button>
                     </div>
-                  </form>
-
-                  {/* Plans List */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {(membershipData.plans || []).map((plan) => (
-                      <div key={plan.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-mono text-amber-400 font-bold">{plan.code}</span>
-                          <button
-                            onClick={async () => {
-                              await api.updateAdminMembershipPlan(plan.id, { is_active: !plan.is_active });
-                              showToast('Plan visibility updated');
-                              loadAllData();
-                            }}
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${plan.is_active ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
-                              }`}
-                          >
-                            {plan.is_active ? 'Active' : 'Disabled'}
-                          </button>
-                        </div>
-                        <h4 className="font-bold text-white text-sm">{plan.name}</h4>
-                        <div className="text-xl font-black text-amber-400">₹{plan.price} / {plan.duration_days}d</div>
-                        <p className="text-[11px] text-slate-400">
-                          Free delivery above ₹{plan.free_delivery_min_order} • {plan.extra_discount_percent}% extra off
-                        </p>
-                      </div>
-                    ))}
+                    <h4 className="font-bold text-white text-sm">{plan.name}</h4>
+                    <div className="text-xl font-black text-amber-400">₹{plan.price} / {plan.duration_days}d</div>
+                    <p className="text-[11px] text-slate-400">
+                      Free delivery above ₹{plan.free_delivery_min_order} • {plan.extra_discount_percent}% extra off
+                    </p>
                   </div>
+                ))}
+              </div>
 
-                  {/* Subscribers Table */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
-                        <tr>
-                          <th className="py-3 px-4">Subscriber</th>
-                          <th className="py-3 px-4">Plan</th>
-                          <th className="py-3 px-4">Paid</th>
-                          <th className="py-3 px-4">Expires</th>
-                          <th className="py-3 px-4">Status</th>
-                          <th className="py-3 px-4 text-right">Actions</th>
+              {/* Subscribers Table */}
+              <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                    <tr>
+                      <th className="py-3 px-4">Subscriber</th>
+                      <th className="py-3 px-4">Plan</th>
+                      <th className="py-3 px-4">Paid</th>
+                      <th className="py-3 px-4">Expires</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {(membershipData.subscriptions || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-slate-500">No Gold subscriptions recorded yet.</td>
+                      </tr>
+                    ) : (
+                      membershipData.subscriptions.map((sub) => (
+                        <tr key={sub.id} className="hover:bg-slate-800/30">
+                          <td className="py-3 px-4">
+                            <div className="font-bold text-white">{sub.user_name}</div>
+                            <div className="text-[10px] text-slate-400">{sub.user_email}</div>
+                          </td>
+                          <td className="py-3 px-4 font-semibold text-amber-300">{sub.plan_name}</td>
+                          <td className="py-3 px-4 font-bold">₹{sub.amount_paid}</td>
+                          <td className="py-3 px-4 text-slate-400">
+                            {sub.expires_at ? new Date(sub.expires_at).toLocaleDateString() : '-'}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${sub.status === 'active' ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                              }`}>
+                              {sub.status}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right space-x-2">
+                            <button
+                              onClick={async () => {
+                                await api.updateAdminUserMembership(sub.id, { extend_days: 30 });
+                                showToast('Extended membership by 30 days');
+                                loadAllData();
+                              }}
+                              className="text-amber-400 hover:text-amber-300 font-bold"
+                            >
+                              +30d
+                            </button>
+                            <button
+                              onClick={async () => {
+                                await api.updateAdminUserMembership(sub.id, { status: sub.status === 'active' ? 'cancelled' : 'active' });
+                                showToast('Membership status updated');
+                                loadAllData();
+                              }}
+                              className="text-red-400 hover:text-red-300 font-bold"
+                            >
+                              {sub.status === 'active' ? 'Revoke' : 'Activate'}
+                            </button>
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800">
-                        {(membershipData.subscriptions || []).length === 0 ? (
-                          <tr>
-                            <td colSpan={6} className="py-8 text-center text-slate-500">No Gold subscriptions recorded yet.</td>
-                          </tr>
-                        ) : (
-                          membershipData.subscriptions.map((sub) => (
-                            <tr key={sub.id} className="hover:bg-slate-800/30">
-                              <td className="py-3 px-4">
-                                <div className="font-bold text-white">{sub.user_name}</div>
-                                <div className="text-[10px] text-slate-400">{sub.user_email}</div>
-                              </td>
-                              <td className="py-3 px-4 font-semibold text-amber-300">{sub.plan_name}</td>
-                              <td className="py-3 px-4 font-bold">₹{sub.amount_paid}</td>
-                              <td className="py-3 px-4 text-slate-400">
-                                {sub.expires_at ? new Date(sub.expires_at).toLocaleDateString() : '-'}
-                              </td>
-                              <td className="py-3 px-4">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${sub.status === 'active' ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
-                                  }`}>
-                                  {sub.status}
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-right space-x-2">
-                                <button
-                                  onClick={async () => {
-                                    await api.updateAdminUserMembership(sub.id, { extend_days: 30 });
-                                    showToast('Extended membership by 30 days');
-                                    loadAllData();
-                                  }}
-                                  className="text-amber-400 hover:text-amber-300 font-bold"
-                                >
-                                  +30d
-                                </button>
-                                <button
-                                  onClick={async () => {
-                                    await api.updateAdminUserMembership(sub.id, { status: sub.status === 'active' ? 'cancelled' : 'active' });
-                                    showToast('Membership status updated');
-                                    loadAllData();
-                                  }}
-                                  className="text-red-400 hover:text-red-300 font-bold"
-                                >
-                                  {sub.status === 'active' ? 'Revoke' : 'Activate'}
-                                </button>
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
-              {/* ========================================================================= */}
-              {/* SECTION 12: NOTIFICATIONS */}
-              {/* ========================================================================= */}
-              {activeSection === 'notifications' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          {/* ========================================================================= */}
+          {/* SECTION 12: NOTIFICATIONS */}
+          {/* ========================================================================= */}
+          {activeSection === 'notifications' && (
+            <div className="space-y-6 animate-in fade-in duration-300">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-black text-white">Notification Broadcasts</h2>
+                  <p className="text-xs text-slate-400">Push live announcements and promo alerts to user inboxes</p>
+                </div>
+                <button
+                  onClick={() => setBroadcastModal(true)}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white shadow-md shadow-purple-600/30"
+                >
+                  <Bell className="w-4 h-4" />
+                  <span>Send Broadcast Notification</span>
+                </button>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                      <th className="py-3.5 px-6">Recipient</th>
+                      <th className="py-3.5 px-4">Title</th>
+                      <th className="py-3.5 px-4">Message</th>
+                      <th className="py-3.5 px-4">Type</th>
+                      <th className="py-3.5 px-6">Sent At</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 font-medium text-slate-300">
+                    {notifications.map(n => (
+                      <tr key={n.id} className="hover:bg-slate-800/30">
+                        <td className="py-3.5 px-6 font-bold text-white">{n.recipient_name}</td>
+                        <td className="py-3.5 px-4 font-semibold text-purple-300">{n.title}</td>
+                        <td className="py-3.5 px-4 text-slate-400 max-w-sm truncate">{n.message}</td>
+                        <td className="py-3.5 px-4">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-800 text-slate-300">
+                            {n.type}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-6 text-slate-500 text-[11px]">{new Date(n.created_at).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* SECTION 13: REPORTS & ANALYTICS DOWNLOAD */}
+          {/* ========================================================================= */}
+          {activeSection === 'reports' && (
+            <div className="space-y-6 animate-in fade-in duration-300">
+              <div>
+                <h2 className="text-xl font-black text-white">Reports & Financial Exports</h2>
+                <p className="text-xs text-slate-400">Export audited data snapshots directly from MySQL tables</p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                {[
+                  { type: 'sales', title: 'Daily Sales & Orders', desc: 'Full order transactions, payment methods & items count' },
+                  { type: 'restaurants', title: 'Restaurant Commissions', desc: 'Volume, payouts & platform commission accrued per vendor' },
+                  { type: 'customers', title: 'Customer Lifetime Spend', desc: 'User order frequency, total spend & account standing' },
+                  { type: 'riders', title: 'Rider Fleet Performance', desc: 'Deliveries fulfilled, customer ratings & rider earnings' }
+                ].map(rpt => (
+                  <div key={rpt.type} className="bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between">
                     <div>
-                      <h2 className="text-xl font-black text-white">Notification Broadcasts</h2>
-                      <p className="text-xs text-slate-400">Push live announcements and promo alerts to user inboxes</p>
+                      <FileBarChart className="w-8 h-8 text-purple-400 mb-3" />
+                      <h4 className="font-black text-white text-base">{rpt.title}</h4>
+                      <p className="text-xs text-slate-400 mt-1">{rpt.desc}</p>
                     </div>
+
                     <button
-                      onClick={() => setBroadcastModal(true)}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white shadow-md shadow-purple-600/30"
+                      onClick={() => handleDownloadReport(rpt.type)}
+                      className="mt-6 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white shadow-md shadow-purple-600/30 transition-colors"
                     >
-                      <Bell className="w-4 h-4" />
-                      <span>Send Broadcast Notification</span>
+                      <Download className="w-4 h-4" />
+                      <span>Download JSON / CSV</span>
                     </button>
                   </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-                  <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                          <th className="py-3.5 px-6">Recipient</th>
-                          <th className="py-3.5 px-4">Title</th>
-                          <th className="py-3.5 px-4">Message</th>
-                          <th className="py-3.5 px-4">Type</th>
-                          <th className="py-3.5 px-6">Sent At</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800/60 font-medium text-slate-300">
-                        {notifications.map(n => (
-                          <tr key={n.id} className="hover:bg-slate-800/30">
-                            <td className="py-3.5 px-6 font-bold text-white">{n.recipient_name}</td>
-                            <td className="py-3.5 px-4 font-semibold text-purple-300">{n.title}</td>
-                            <td className="py-3.5 px-4 text-slate-400 max-w-sm truncate">{n.message}</td>
-                            <td className="py-3.5 px-4">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-800 text-slate-300">
-                                {n.type}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-6 text-slate-500 text-[11px]">{new Date(n.created_at).toLocaleString()}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+          {/* ========================================================================= */}
+          {/* SECTION 14: ACTIVITY AUDIT LOGS */}
+          {/* ========================================================================= */}
+          {activeSection === 'activity' && (
+            <div className="space-y-6 animate-in fade-in duration-300">
+              <div>
+                <h2 className="text-xl font-black text-white">Administrative Security Audit Trail</h2>
+                <p className="text-xs text-slate-400">Cryptographically immutable record of actions taken by Super Administrators</p>
+              </div>
 
-              {/* ========================================================================= */}
-              {/* SECTION 13: REPORTS & ANALYTICS DOWNLOAD */}
-              {/* ========================================================================= */}
-              {activeSection === 'reports' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                  <div>
-                    <h2 className="text-xl font-black text-white">Reports & Financial Exports</h2>
-                    <p className="text-xs text-slate-400">Export audited data snapshots directly from MySQL tables</p>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    {[
-                      { type: 'sales', title: 'Daily Sales & Orders', desc: 'Full order transactions, payment methods & items count' },
-                      { type: 'restaurants', title: 'Restaurant Commissions', desc: 'Volume, payouts & platform commission accrued per vendor' },
-                      { type: 'customers', title: 'Customer Lifetime Spend', desc: 'User order frequency, total spend & account standing' },
-                      { type: 'riders', title: 'Rider Fleet Performance', desc: 'Deliveries fulfilled, customer ratings & rider earnings' }
-                    ].map(rpt => (
-                      <div key={rpt.type} className="bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between">
-                        <div>
-                          <FileBarChart className="w-8 h-8 text-purple-400 mb-3" />
-                          <h4 className="font-black text-white text-base">{rpt.title}</h4>
-                          <p className="text-xs text-slate-400 mt-1">{rpt.desc}</p>
-                        </div>
-
-                        <button
-                          onClick={() => handleDownloadReport(rpt.type)}
-                          className="mt-6 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white shadow-md shadow-purple-600/30 transition-colors"
-                        >
-                          <Download className="w-4 h-4" />
-                          <span>Download JSON / CSV</span>
-                        </button>
-                      </div>
+              <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                      <th className="py-3.5 px-6">Timestamp</th>
+                      <th className="py-3.5 px-4">Admin Name</th>
+                      <th className="py-3.5 px-4">Action</th>
+                      <th className="py-3.5 px-4">Target</th>
+                      <th className="py-3.5 px-4">Audit Details</th>
+                      <th className="py-3.5 px-6">IP Address</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 font-medium text-slate-300">
+                    {activityLogs.map(l => (
+                      <tr key={l.id} className="hover:bg-slate-800/30">
+                        <td className="py-3 px-6 text-slate-400 text-[11px] font-mono">{new Date(l.created_at).toLocaleString()}</td>
+                        <td className="py-3 px-4 font-bold text-purple-300">{l.admin_name}</td>
+                        <td className="py-3 px-4 font-mono font-bold text-white text-[11px]">{l.action}</td>
+                        <td className="py-3 px-4 text-slate-400 capitalize">{l.target_type} #{l.target_id}</td>
+                        <td className="py-3 px-4 text-slate-300">{l.details}</td>
+                        <td className="py-3 px-6 font-mono text-[10px] text-slate-500">{l.ip_address}</td>
+                      </tr>
                     ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* SECTION 15: PLATFORM SETTINGS */}
+          {/* ========================================================================= */}
+          {activeSection === 'settings' && (
+            <div className="max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-8 space-y-6 animate-in fade-in duration-300">
+              <div>
+                <h2 className="text-xl font-black text-white">Platform Settings & Operational Policy</h2>
+                <p className="text-xs text-slate-400">Manage platform fees, statutory GST, commissions and policies</p>
+              </div>
+
+              <form onSubmit={handleSaveSettings} className="space-y-5">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Delivery Fee (â‚¹)</label>
+                    <input
+                      type="number"
+                      value={settings.delivery_fee || 35}
+                      onChange={(e) => setSettings({ ...settings, delivery_fee: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Platform Convenience Fee (â‚¹)</label>
+                    <input
+                      type="number"
+                      value={settings.platform_fee || 5}
+                      onChange={(e) => setSettings({ ...settings, platform_fee: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                    />
                   </div>
                 </div>
-              )}
 
-              {/* ========================================================================= */}
-              {/* SECTION 14: ACTIVITY AUDIT LOGS */}
-              {/* ========================================================================= */}
-              {activeSection === 'activity' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <h2 className="text-xl font-black text-white">Administrative Security Audit Trail</h2>
-                    <p className="text-xs text-slate-400">Cryptographically immutable record of actions taken by Super Administrators</p>
+                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Default Restaurant Commission (%)</label>
+                    <input
+                      type="number"
+                      value={settings.default_commission || 15}
+                      onChange={(e) => setSettings({ ...settings, default_commission: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                    />
                   </div>
-
-                  <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                          <th className="py-3.5 px-6">Timestamp</th>
-                          <th className="py-3.5 px-4">Admin Name</th>
-                          <th className="py-3.5 px-4">Action</th>
-                          <th className="py-3.5 px-4">Target</th>
-                          <th className="py-3.5 px-4">Audit Details</th>
-                          <th className="py-3.5 px-6">IP Address</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800/60 font-medium text-slate-300">
-                        {activityLogs.map(l => (
-                          <tr key={l.id} className="hover:bg-slate-800/30">
-                            <td className="py-3 px-6 text-slate-400 text-[11px] font-mono">{new Date(l.created_at).toLocaleString()}</td>
-                            <td className="py-3 px-4 font-bold text-purple-300">{l.admin_name}</td>
-                            <td className="py-3 px-4 font-mono font-bold text-white text-[11px]">{l.action}</td>
-                            <td className="py-3 px-4 text-slate-400 capitalize">{l.target_type} #{l.target_id}</td>
-                            <td className="py-3 px-4 text-slate-300">{l.details}</td>
-                            <td className="py-3 px-6 font-mono text-[10px] text-slate-500">{l.ip_address}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">GST / Statutory Tax (%)</label>
+                    <input
+                      type="number"
+                      value={settings.gst_rate || 5}
+                      onChange={(e) => setSettings({ ...settings, gst_rate: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                    />
                   </div>
                 </div>
-              )}
 
-              {/* ========================================================================= */}
-              {/* SECTION 15: PLATFORM SETTINGS */}
-              {/* ========================================================================= */}
-              {activeSection === 'settings' && (
-                <div className="max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-8 space-y-6 animate-in fade-in duration-300">
-                  <div>
-                    <h2 className="text-xl font-black text-white">Platform Settings & Operational Policy</h2>
-                    <p className="text-xs text-slate-400">Manage platform fees, statutory GST, commissions and policies</p>
-                  </div>
+                {/* UPI & Payment Settings in General Settings */}
+                <div className="pt-4 border-t border-slate-800 space-y-4">
+                  <h4 className="text-xs font-black text-purple-300 uppercase tracking-wider flex items-center gap-2">
+                    <Smartphone className="w-4 h-4" />
+                    <span>UPI & Online Gateway Controls</span>
+                  </h4>
 
-                  <form onSubmit={handleSaveSettings} className="space-y-5">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Delivery Fee (â‚¹)</label>
-                        <input
-                          type="number"
-                          value={settings.delivery_fee || 35}
-                          onChange={(e) => setSettings({ ...settings, delivery_fee: e.target.value })}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Platform Convenience Fee (â‚¹)</label>
-                        <input
-                          type="number"
-                          value={settings.platform_fee || 5}
-                          onChange={(e) => setSettings({ ...settings, platform_fee: e.target.value })}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Default Restaurant Commission (%)</label>
-                        <input
-                          type="number"
-                          value={settings.default_commission || 15}
-                          onChange={(e) => setSettings({ ...settings, default_commission: e.target.value })}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">GST / Statutory Tax (%)</label>
-                        <input
-                          type="number"
-                          value={settings.gst_rate || 5}
-                          onChange={(e) => setSettings({ ...settings, gst_rate: e.target.value })}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                        />
-                      </div>
-                    </div>
-
-                    {/* UPI & Payment Settings in General Settings */}
-                    <div className="pt-4 border-t border-slate-800 space-y-4">
-                      <h4 className="text-xs font-black text-purple-300 uppercase tracking-wider flex items-center gap-2">
-                        <Smartphone className="w-4 h-4" />
-                        <span>UPI & Online Gateway Controls</span>
-                      </h4>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Primary Platform UPI ID (VPA)</label>
-                          <input
-                            type="text"
-                            value={settings.upi_id || '8123670980-2@ibl'}
-                            onChange={(e) => setSettings({ ...settings, upi_id: e.target.value.trim() })}
-                            className="w-full bg-slate-950 border border-slate-700 font-mono text-purple-300 font-bold rounded-xl px-4 py-2.5 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Payee / Merchant Name</label>
-                          <input
-                            type="text"
-                            value={settings.upi_merchant_name || 'SNAKKY TECHNOLOGIES PVT LTD'}
-                            onChange={(e) => setSettings({ ...settings, upi_merchant_name: e.target.value })}
-                            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-3">
-                        <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={settings.upi_enabled !== 'false'}
-                            onChange={(e) => setSettings({ ...settings, upi_enabled: e.target.checked ? 'true' : 'false' })}
-                            className="rounded text-purple-600"
-                          />
-                          <span className="text-xs font-bold text-slate-200">UPI Active</span>
-                        </label>
-
-                        <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={settings.upi_qr_enabled !== 'false'}
-                            onChange={(e) => setSettings({ ...settings, upi_qr_enabled: e.target.checked ? 'true' : 'false' })}
-                            className="rounded text-purple-600"
-                          />
-                          <span className="text-xs font-bold text-slate-200">Checkout QR</span>
-                        </label>
-
-                        <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={settings.cod_enabled !== 'false'}
-                            onChange={(e) => setSettings({ ...settings, cod_enabled: e.target.checked ? 'true' : 'false' })}
-                            className="rounded text-purple-600"
-                          />
-                          <span className="text-xs font-bold text-slate-200">COD Active</span>
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="pt-2">
-                      <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Customer Support Email</label>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Primary Platform UPI ID (VPA)</label>
                       <input
-                        type="email"
-                        value={settings.support_email || 'support@snakky.com'}
-                        onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                        type="text"
+                        value={settings.upi_id || '8123670980-2@ibl'}
+                        onChange={(e) => setSettings({ ...settings, upi_id: e.target.value.trim() })}
+                        className="w-full bg-slate-950 border border-slate-700 font-mono text-purple-300 font-bold rounded-xl px-4 py-2.5 text-xs"
                       />
                     </div>
-
                     <div>
-                      <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Order Cancellation Policy Notice</label>
-                      <textarea
-                        rows={2}
-                        value={settings.cancellation_policy || 'Orders can be cancelled free of charge within 60 seconds of restaurant acceptance.'}
-                        onChange={(e) => setSettings({ ...settings, cancellation_policy: e.target.value })}
+                      <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Payee / Merchant Name</label>
+                      <input
+                        type="text"
+                        value={settings.upi_merchant_name || 'SNAKKY TECHNOLOGIES PVT LTD'}
+                        onChange={(e) => setSettings({ ...settings, upi_merchant_name: e.target.value })}
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
                       />
                     </div>
+                  </div>
 
-                    <button
-                      type="submit"
-                      disabled={actionLoading}
-                      className="py-3 px-6 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold text-xs text-white shadow-lg shadow-purple-600/30 transition-all"
-                    >
-                      Save Platform Settings
-                    </button>
-                  </form>
+                  <div className="grid grid-cols-3 gap-3">
+                    <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settings.upi_enabled !== 'false'}
+                        onChange={(e) => setSettings({ ...settings, upi_enabled: e.target.checked ? 'true' : 'false' })}
+                        className="rounded text-purple-600"
+                      />
+                      <span className="text-xs font-bold text-slate-200">UPI Active</span>
+                    </label>
+
+                    <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settings.upi_qr_enabled !== 'false'}
+                        onChange={(e) => setSettings({ ...settings, upi_qr_enabled: e.target.checked ? 'true' : 'false' })}
+                        className="rounded text-purple-600"
+                      />
+                      <span className="text-xs font-bold text-slate-200">Checkout QR</span>
+                    </label>
+
+                    <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settings.cod_enabled !== 'false'}
+                        onChange={(e) => setSettings({ ...settings, cod_enabled: e.target.checked ? 'true' : 'false' })}
+                        className="rounded text-purple-600"
+                      />
+                      <span className="text-xs font-bold text-slate-200">COD Active</span>
+                    </label>
+                  </div>
                 </div>
-              )}
 
-            </main>
+                <div className="pt-2">
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Customer Support Email</label>
+                  <input
+                    type="email"
+                    value={settings.support_email || 'support@snakky.com'}
+                    onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Order Cancellation Policy Notice</label>
+                  <textarea
+                    rows={2}
+                    value={settings.cancellation_policy || 'Orders can be cancelled free of charge within 60 seconds of restaurant acceptance.'}
+                    onChange={(e) => setSettings({ ...settings, cancellation_policy: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="py-3 px-6 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold text-xs text-white shadow-lg shadow-purple-600/30 transition-all"
+                >
+                  Save Platform Settings
+                </button>
+              </form>
+            </div>
+          )}
+
+        </main>
       </div>
 
       {/* ----------------------------------------------------------------- */}

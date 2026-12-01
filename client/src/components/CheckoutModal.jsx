@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿﻿import React, { useState, useEffect } from 'react';
 import {
   X, MapPin, Plus, CreditCard, Smartphone, Banknote,
   ShieldCheck, Check, Sparkles, QrCode, Copy, CheckCheck,
@@ -500,22 +500,20 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                 <button
                   type="button"
                   onClick={() => setDeliveryScheduleMode('now')}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
-                    deliveryScheduleMode === 'now'
-                      ? 'border-snakky-500 bg-snakky-50 text-snakky-700'
-                      : 'border-gray-200 bg-white text-gray-600'
-                  }`}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${deliveryScheduleMode === 'now'
+                    ? 'border-snakky-500 bg-snakky-50 text-snakky-700'
+                    : 'border-gray-200 bg-white text-gray-600'
+                    }`}
                 >
                   ⚡ Deliver Now (25-35m)
                 </button>
                 <button
                   type="button"
                   onClick={() => setDeliveryScheduleMode('later')}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
-                    deliveryScheduleMode === 'later'
-                      ? 'border-snakky-500 bg-snakky-50 text-snakky-700'
-                      : 'border-gray-200 bg-white text-gray-600'
-                  }`}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${deliveryScheduleMode === 'later'
+                    ? 'border-snakky-500 bg-snakky-50 text-snakky-700'
+                    : 'border-gray-200 bg-white text-gray-600'
+                    }`}
                 >
                   ⏰ Schedule for Later
                 </button>

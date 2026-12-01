@@ -74,7 +74,7 @@ async function logAdminAction(adminId, adminName, action, targetType, targetId, 
 exports.adminLogin = async (req, res) => {
   try {
     let { email, password } = req.body;
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return res.status(400).json({ success: false, error: 'Administrator email and password are required.' });
     }
 

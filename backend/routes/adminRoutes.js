@@ -1,24 +1,11 @@
 const express = require('express');
 const router = express.Router();
-const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
 const adminController = require('../controllers/adminController');
 const paymentController = require('../controllers/paymentController');
 const { authenticate, authorize } = require('../middleware/authMiddleware');
+const { createImageUpload } = require('../middleware/uploadMiddleware');
 
-const qrDir = path.join(__dirname, '..', 'uploads', 'qr');
-if (!fs.existsSync(qrDir)) {
-  fs.mkdirSync(qrDir, { recursive: true });
-}
-const qrStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, qrDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || '.png';
-    cb(null, `qr_${Date.now()}${ext}`);
-  }
-});
-const uploadQr = multer({ storage: qrStorage, limits: { fileSize: 5 * 1024 * 1024 } });
+const uploadQr = createImageUpload({ subDir: 'qr', prefix: 'qr', maxSizeMb: 5 });
 
 // =========================================================================
 // 1. DEDICATED SUPER ADMIN AUTHENTICATION (Public login)

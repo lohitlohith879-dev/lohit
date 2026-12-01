@@ -161,7 +161,10 @@ exports.createSubscriptionOrder = async (req, res) => {
     });
   } catch (err) {
     console.error('Create subscription order error:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to initiate Gold subscription.' });
+    return res.status(500).json({
+      success: false,
+      error: process.env.NODE_ENV === 'production' ? 'Failed to initiate Gold subscription.' : (err.message || 'Failed to initiate Gold subscription.')
+    });
   }
 };
 

@@ -44,14 +44,21 @@ export default function DeliveryPartnerDashboardPage() {
   useEffect(() => {
     loadData();
 
-    socket.on('delivery:new_job_available', () => {
-      loadData();
-    });
+    const handleReconnect = () => {
+      if (profile?.id) {
+        socket.emit('join:delivery', profile.id);
+      }
+    };
+    const handleNewJob = () => loadData();
+
+    socket.on('connect', handleReconnect);
+    socket.on('delivery:new_job_available', handleNewJob);
 
     return () => {
-      socket.off('delivery:new_job_available');
+      socket.off('connect', handleReconnect);
+      socket.off('delivery:new_job_available', handleNewJob);
     };
-  }, []);
+  }, [profile?.id]);
 
   const handleToggleOnline = async () => {
     if (!profile) return;

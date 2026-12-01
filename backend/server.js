@@ -31,7 +31,7 @@ const { upload } = require('./middleware/uploadMiddleware');
 const app = express();
 const server = http.createServer(app);
 
-// Required behind Railway / Vercel reverse proxies for rate-limit & client IP
+// Required behind Render / Railway / Vercel reverse proxies for rate-limit & client IP
 app.set('trust proxy', 1);
 
 // ==========================================
@@ -42,18 +42,17 @@ const rawOrigins = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || '').t
 const allowedOrigins = rawOrigins
   .split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))
-  .filter(Boolean);
+  .filter((o) => o && o !== '*');
 
 if (isProduction && allowedOrigins.length === 0) {
-  console.warn('⚠️  FRONTEND_URL is not set in production. Set FRONTEND_URL to your Vercel/frontend URL to restrict CORS.');
+  console.warn('⚠️  FRONTEND_URL is not set in production. Cross-origin browser requests will be blocked until FRONTEND_URL is configured.');
 }
 
 function isOriginAllowed(origin) {
-  if (!origin) return true; // Mobile apps, curl, Postman, Railway healthchecks
+  if (!origin) return true; // Mobile apps, curl, Postman, Render healthchecks
   const normalized = origin.trim().replace(/\/+$/, '');
   if (!isProduction) return true;
-  if (allowedOrigins.length === 0) return true;
-  if (allowedOrigins.includes('*')) return true;
+  if (allowedOrigins.length === 0) return false;
   return allowedOrigins.includes(normalized);
 }
 
@@ -62,7 +61,9 @@ const corsOptions = {
     if (isOriginAllowed(origin)) {
       return callback(null, true);
     }
-    return callback(new Error(`CORS policy blocked origin: ${origin}`));
+    const corsErr = new Error(`CORS policy blocked origin: ${origin}`);
+    corsErr.status = 403;
+    return callback(corsErr);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -83,6 +84,9 @@ const io = new Server(server, {
   transports: ['websocket', 'polling'],
   pingTimeout: 60000,
   pingInterval: 25000
+});
+io.engine.on('connection_error', (err) => {
+  console.warn('⚠️  Socket.IO connection error:', err.code, err.message);
 });
 app.set('io', io);
 
@@ -111,6 +115,19 @@ const limiter = rateLimit({
   message: { success: false, error: 'Too many requests from this IP, please try again later.' }
 });
 app.use('/api', limiter);
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isProduction ? 30 : 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many authentication attempts. Please try again later.' }
+});
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
+app.use('/api/auth/verify-otp', authLimiter);
+app.use('/api/admin/login', authLimiter);
 
 // Serve local uploads statically
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -189,7 +206,11 @@ app.get('/api/platform/settings', async (req, res) => {
     });
     return res.json({ success: true, ...settings });
   } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
+    console.error('Platform settings error:', err);
+    return res.status(500).json({
+      success: false,
+      error: isProduction ? 'Failed to load platform settings.' : err.message
+    });
   }
 });
 
@@ -222,7 +243,11 @@ app.post('/api/favorites/toggle', authenticate, async (req, res) => {
       return res.json({ success: true, isFavorite: true });
     }
   } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
+    console.error('Favorite toggle error:', err);
+    return res.status(500).json({
+      success: false,
+      error: isProduction ? 'Failed to update favorites.' : err.message
+    });
   }
 });
 
@@ -238,7 +263,11 @@ app.get('/api/favorites', authenticate, async (req, res) => {
       cuisines: typeof r.cuisines === 'string' ? JSON.parse(r.cuisines || '[]') : (r.cuisines || [])
     })));
   } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
+    console.error('Get favorites error:', err);
+    return res.status(500).json({
+      success: false,
+      error: isProduction ? 'Failed to load favorites.' : err.message
+    });
   }
 });
 
@@ -263,7 +292,7 @@ app.put('/api/delivery-portal/orders/:id/status', authenticate, authorize('deliv
 app.put('/api/delivery-portal/location', authenticate, authorize('delivery', 'admin'), deliveryController.updateLocation);
 app.get('/api/delivery-portal/history', authenticate, authorize('delivery', 'admin'), deliveryController.getHistory);
 
-// Health check endpoints (Railway / Load balancer compatible)
+// Health check endpoints (Render / Railway / Load balancer compatible)
 async function healthHandler(req, res) {
   try {
     await pool.query('SELECT 1 AS ok');
@@ -277,12 +306,13 @@ async function healthHandler(req, res) {
       timestamp: new Date().toISOString()
     });
   } catch (err) {
+    console.error('Health check DB failure:', err.message);
     return res.status(503).json({
       status: 'degraded',
       platform: 'SNAKKY',
       database: 'MySQL',
       dbStatus: 'disconnected',
-      error: err.message,
+      ...(isProduction ? {} : { error: err.message }),
       timestamp: new Date().toISOString()
     });
   }
@@ -299,15 +329,29 @@ app.use((req, res) => {
 // Global Error Handler
 app.use((err, req, res, next) => {
   console.error('Unhandled Server Error:', err);
-  res.status(err.status || 500).json({
+  if (err.name === 'MulterError') {
+    return res.status(400).json({
+      success: false,
+      error: err.code === 'LIMIT_FILE_SIZE' ? 'Uploaded file exceeds the maximum allowed size.' : err.message
+    });
+  }
+  const status = err.status || 500;
+  const message = status >= 500 && isProduction
+    ? 'Internal server error.'
+    : (err.message || 'Internal server error.');
+  res.status(status).json({
     success: false,
-    error: err.message || 'Internal server error.'
+    error: message
   });
 });
 
 // Socket.IO event handling
 io.on('connection', (socket) => {
   console.log(`⚡ Socket client connected: ${socket.id}`);
+
+  socket.on('error', (err) => {
+    console.warn(`Socket error (${socket.id}):`, err?.message || err);
+  });
 
   socket.on('join:order', (orderId) => {
     socket.join(`order_${orderId}`);
@@ -408,5 +452,9 @@ process.on('uncaughtException', (err) => {
   console.error('❌ Uncaught Exception:', err);
   gracefulShutdown('uncaughtException');
 });
+
+// Render reverse-proxy keep-alive timeouts (prevents intermittent 502s)
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
 
 startServer();
