@@ -38,14 +38,20 @@ app.set('trust proxy', 1);
 // CORS & SOCKET.IO CONFIGURATION
 // ==========================================
 const isProduction = process.env.NODE_ENV === 'production';
+const PRODUCTION_VERCEL_ORIGIN = 'https://snakky12.vercel.app';
 const rawOrigins = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || '').trim();
-const allowedOrigins = rawOrigins
+const parsedOrigins = rawOrigins
   .split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter((o) => o && o !== '*');
 
-if (isProduction && allowedOrigins.length === 0) {
-  console.warn('⚠️  FRONTEND_URL is not set in production. Cross-origin browser requests will be blocked until FRONTEND_URL is configured.');
+const allowedOrigins = Array.from(new Set([
+  ...parsedOrigins,
+  ...(isProduction ? [PRODUCTION_VERCEL_ORIGIN] : [])
+]));
+
+if (isProduction && parsedOrigins.length === 0) {
+  console.warn(`⚠️  FRONTEND_URL is not set in production. Allowing default production frontend origin: ${PRODUCTION_VERCEL_ORIGIN}`);
 }
 
 function matchesAllowedOrigin(normalizedOrigin, allowedEntry) {
@@ -94,23 +100,47 @@ const corsOptions = {
   allowedHeaders: ['Content-Type', 'Authorization', 'x-razorpay-signature']
 };
 
-const io = new Server(server, {
-  cors: {
-    origin: (origin, callback) => {
-      if (isOriginAllowed(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error(`Socket.IO CORS blocked origin: ${origin}`));
-    },
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    credentials: true
+const socketCorsOptions = {
+  origin: (origin, callback) => {
+    if (isOriginAllowed(origin)) {
+      return callback(null, true);
+    }
+    console.warn(`⚠️  Socket.IO CORS blocked origin: ${origin}`);
+    return callback(null, false);
   },
-  transports: ['websocket', 'polling'],
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true
+};
+
+const io = new Server(server, {
+  path: '/socket.io/',
+  cors: socketCorsOptions,
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin;
+    if (!isOriginAllowed(origin)) {
+      console.warn(`⚠️  Socket.IO handshake rejected for origin: ${origin} (${req.method} ${req.url})`);
+      return callback('Origin not allowed by CORS policy', false);
+    }
+    return callback(null, true);
+  },
+  transports: ['polling', 'websocket'],
+  allowUpgrades: true,
   pingTimeout: 60000,
-  pingInterval: 25000
+  pingInterval: 25000,
+  perMessageDeflate: false
 });
 io.engine.on('connection_error', (err) => {
-  console.warn('⚠️  Socket.IO connection error:', err.code, err.message);
+  console.warn('⚠️  Socket.IO connection error:', {
+    code: err.code,
+    message: err.message,
+    origin: err.req?.headers?.origin || 'none',
+    method: err.req?.method,
+    url: err.req?.url,
+    transport: err.req?._query?.transport || 'unknown',
+    upgrade: err.req?.headers?.upgrade || 'none',
+    context: err.context
+  });
 });
 app.set('io', io);
 
@@ -371,7 +401,13 @@ app.use((err, req, res, next) => {
 
 // Socket.IO event handling
 io.on('connection', (socket) => {
-  console.log(`⚡ Socket client connected: ${socket.id}`);
+  const origin = socket.handshake.headers.origin || 'none';
+  const transport = socket.conn?.transport?.name || 'unknown';
+  console.log(`⚡ Socket client connected: ${socket.id} [transport=${transport}, origin=${origin}]`);
+
+  socket.conn?.on('upgrade', (upgradedTransport) => {
+    console.log(`🔄 Socket ${socket.id} upgraded transport to ${upgradedTransport.name}`);
+  });
 
   socket.on('error', (err) => {
     console.warn(`Socket error (${socket.id}):`, err?.message || err);
