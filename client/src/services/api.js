@@ -12,15 +12,30 @@ async function request(endpoint, options = {}) {
     delete headers['Content-Type'];
   }
 
+  if (!API_URL) {
+    throw new Error('Backend API URL (VITE_API_URL) is not configured.');
+  }
+
   const response = await fetch(`${API_URL}${endpoint}`, {
     ...options,
     headers
   });
 
-  const data = await response.json().catch(() => ({}));
+  const contentType = response.headers.get('content-type') || '';
+  const data = contentType.includes('application/json')
+    ? await response.json().catch(() => ({}))
+    : {};
 
   if (!response.ok) {
-    throw new Error(data.error || 'Something went wrong');
+    const err = new Error(data.error || `Request failed (${response.status})`);
+    err.status = response.status;
+    throw err;
+  }
+
+  if (!contentType.includes('application/json')) {
+    const err = new Error('Unexpected non-JSON response from backend API.');
+    err.status = response.status;
+    throw err;
   }
 
   return data;

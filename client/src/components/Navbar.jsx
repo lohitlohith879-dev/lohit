@@ -205,6 +205,18 @@ export default function Navbar({
               </button>
 
               <button
+                onClick={() => {
+                  setActiveTab('home');
+                  setTimeout(() => {
+                    document.getElementById('food-menu-section')?.scrollIntoView({ behavior: 'smooth' });
+                  }, 60);
+                }}
+                className="px-3 py-2 rounded-lg text-gray-600 hover:text-snakky-600 hover:bg-snakky-50/60 transition-colors"
+              >
+                Food Menu
+              </button>
+
+              <button
                 onClick={() => setActiveTab('gold')}
                 className={`flex items-center gap-1 px-3 py-2 rounded-lg transition-colors ${
                   activeTab === 'gold'

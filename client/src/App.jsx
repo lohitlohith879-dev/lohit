@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider, useCart } from './context/CartContext';
 
@@ -22,7 +22,7 @@ import AdminLoginPage from './pages/AdminLoginPage';
 import GoldMembershipPage from './pages/GoldMembershipPage';
 
 function AppContent() {
-  const { user, logout, authModalOpen, setAuthModalOpen, authModalTab } = useAuth();
+  const { user, loading: authLoading, logout, authModalOpen, setAuthModalOpen, authModalTab } = useAuth();
   const { customizerItem, setCustomizerItem } = useCart();
 
   const [activeTab, setActiveTab] = useState(() => {
@@ -41,6 +41,12 @@ function AppContent() {
     lng: 77.6408
   });
 
+  useEffect(() => {
+    if (!authLoading && user?.role === 'admin' && activeTab === 'admin-login') {
+      setActiveTab('admin-portal');
+    }
+  }, [authLoading, user?.role, activeTab]);
+
   const handleSelectRestaurant = (restaurantId) => {
     setSelectedRestaurantId(restaurantId);
     setActiveTab('restaurant-view');
@@ -52,6 +58,15 @@ function AppContent() {
     setActiveTab('track-order');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  if (authLoading && (activeTab === 'admin-login' || activeTab === 'admin-portal')) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-3">
+        <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs font-semibold text-slate-400">Verifying administrator session...</p>
+      </div>
+    );
+  }
 
   // Dedicated Super Admin Login Guard View
   if (activeTab === 'admin-login' || (activeTab === 'admin-portal' && user?.role !== 'admin')) {

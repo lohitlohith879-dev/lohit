@@ -1,11 +1,15 @@
 import { io } from 'socket.io-client';
 import { BACKEND_URL } from './config';
 
-// VITE_SOCKET_URL should point to the backend root URL without /api (e.g. https://YOUR-RENDER-BACKEND.onrender.com)
-const SOCKET_URL = ((import.meta.env.VITE_SOCKET_URL || BACKEND_URL || '').trim() || (import.meta.env.DEV ? 'http://localhost:5000' : '')).replace(/\/+$/, '');
+// VITE_SOCKET_URL should point to the backend root URL without /api (e.g. https://snakky-backend1.onrender.com)
+const PROD_FALLBACK_SOCKET_URL = 'https://snakky-backend1.onrender.com';
+const SOCKET_URL = (
+  (import.meta.env.VITE_SOCKET_URL || BACKEND_URL || '').trim() ||
+  (import.meta.env.DEV ? 'http://localhost:5000' : PROD_FALLBACK_SOCKET_URL)
+).replace(/\/+$/, '');
 
-export const socket = io(SOCKET_URL || undefined, {
-  autoConnect: Boolean(SOCKET_URL),
+export const socket = io(SOCKET_URL, {
+  autoConnect: true,
   withCredentials: true,
   reconnection: true,
   reconnectionAttempts: Infinity,

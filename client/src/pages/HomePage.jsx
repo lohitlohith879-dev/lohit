@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
+import { socket } from '../services/socket';
 import { useAuth } from '../context/AuthContext';
 import RestaurantCard from '../components/RestaurantCard';
 import FoodCard from '../components/FoodCard';
 import {
   Flame, Star, Sparkles, Tag, Clock, Heart, Crown, MapPin,
-  SlidersHorizontal, X, AlertCircle, RotateCcw, Compass
+  SlidersHorizontal, X, AlertCircle, RotateCcw, Compass, UtensilsCrossed
 } from 'lucide-react';
 
 export default function HomePage({
@@ -33,6 +34,10 @@ export default function HomePage({
     favoriteRestaurantIds: []
   });
   const [restaurants, setRestaurants] = useState([]);
+  const [foods, setFoods] = useState([]);
+  const [foodsLoading, setFoodsLoading] = useState(true);
+  const [foodsError, setFoodsError] = useState('');
+  const [foodSort, setFoodSort] = useState('popularity');
   const [favRestaurants, setFavRestaurants] = useState(new Set());
   const [favFoods, setFavFoods] = useState(new Set());
 
@@ -115,12 +120,49 @@ export default function HomePage({
     selectedLocation
   ]);
 
+  const fetchFoodItems = useCallback(async () => {
+    setFoodsLoading(true);
+    setFoodsError('');
+    try {
+      const params = {
+        includeUnavailable: 'true',
+        sort: foodSort
+      };
+      if (searchQuery.trim()) params.search = searchQuery.trim();
+      if (selectedCategory) params.category = selectedCategory;
+      if (pureVegOnly) params.isVeg = 'true';
+      if (hasOffersOnly) params.hasOffer = 'true';
+      if (maxPrice) params.maxPrice = maxPrice;
+
+      const list = await api.getFoodItems(params);
+      setFoods(Array.isArray(list) ? list : []);
+    } catch (err) {
+      console.error('Food items load error:', err);
+      setFoodsError(err.message || 'Unable to load food menu right now.');
+    } finally {
+      setFoodsLoading(false);
+    }
+  }, [searchQuery, selectedCategory, pureVegOnly, hasOffersOnly, maxPrice, foodSort]);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchFilteredRestaurants();
+      fetchFoodItems();
     }, 180);
     return () => clearTimeout(timer);
-  }, [fetchFilteredRestaurants]);
+  }, [fetchFilteredRestaurants, fetchFoodItems]);
+
+  useEffect(() => {
+    const handleCatalogUpdated = () => {
+      loadDiscovery();
+      fetchFilteredRestaurants();
+      fetchFoodItems();
+    };
+    socket.on('catalog:updated', handleCatalogUpdated);
+    return () => {
+      socket.off('catalog:updated', handleCatalogUpdated);
+    };
+  }, [loadDiscovery, fetchFilteredRestaurants, fetchFoodItems]);
 
   const handleToggleFavRestaurant = (restaurantId) => {
     setFavRestaurants((prev) => {
@@ -473,6 +515,86 @@ export default function HomePage({
             )}
           </section>
         )}
+
+        {/* 6B. Complete Food Menu (Backed by GET /api/food) */}
+        <section id="food-menu-section">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+              <div className="flex items-center gap-2">
+                <UtensilsCrossed className="w-5 h-5 text-snakky-500" />
+                <h2 className="text-2xl font-black text-gray-900 tracking-tight">
+                  {selectedCategory ? `Food Menu • ${selectedCategory}` : 'Explore Food Menu'}
+                </h2>
+              </div>
+              <p className="text-xs text-gray-500 mt-1">
+                {foodsLoading
+                  ? 'Loading fresh dishes...'
+                  : `${foods.length} dish${foods.length === 1 ? '' : 'es'} available from partner kitchens`}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={foodSort}
+                onChange={(e) => setFoodSort(e.target.value)}
+                className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 focus:outline-none focus:border-snakky-500"
+              >
+                <option value="popularity">Dishes: Popular</option>
+                <option value="rating">Dishes: Top Rated</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+              </select>
+            </div>
+          </div>
+
+          {foodsError ? (
+            <div className="bg-red-50 border border-red-200 text-red-700 rounded-2xl p-6 flex items-center justify-between gap-4 text-xs font-bold">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{foodsError}</span>
+              </div>
+              <button
+                onClick={fetchFoodItems}
+                className="px-3.5 py-2 bg-white border border-red-200 rounded-xl hover:bg-red-100 transition-colors"
+              >
+                Retry
+              </button>
+            </div>
+          ) : foodsLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <div key={n} className="h-40 rounded-2xl bg-white border border-gray-100 animate-pulse p-4" />
+              ))}
+            </div>
+          ) : foods.length === 0 ? (
+            <div className="bg-white rounded-3xl p-10 text-center border border-gray-100 shadow-sm">
+              <UtensilsCrossed className="w-10 h-10 text-gray-300 mx-auto mb-3" />
+              <h3 className="text-base font-black text-gray-900">No dishes match your filters</h3>
+              <p className="text-xs text-gray-500 mt-1">Try clearing your search or category filter to browse all dishes.</p>
+              {hasActiveFilters && (
+                <button
+                  onClick={resetAllFilters}
+                  className="mt-4 px-4 py-2 bg-snakky-500 hover:bg-snakky-600 text-white text-xs font-bold rounded-xl"
+                >
+                  Clear Filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {foods.map((dish) => (
+                <FoodCard
+                  key={`menu-${dish.id}`}
+                  item={dish}
+                  onOpenCustomizer={onOpenCustomizer}
+                  isFavorite={favFoods.has(dish.id)}
+                  onToggleFavorite={handleToggleFavFood}
+                  onOpenAuth={onOpenAuth}
+                />
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* 7. Advanced Search, Filters & Restaurants Directory */}
         <section>

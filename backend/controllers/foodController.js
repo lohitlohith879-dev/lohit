@@ -1,6 +1,16 @@
 const { pool } = require('../config/db');
 const { uploadImage } = require('../middleware/uploadMiddleware');
 
+function safeJsonParse(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch (_) {
+    return fallback;
+  }
+}
+
 /**
  * Get all food items with multi-criteria filtering
  */
@@ -9,6 +19,7 @@ exports.getAllFood = async (req, res) => {
     const {
       search,
       category,
+      categoryId,
       restaurantId,
       isVeg,
       minPrice,
@@ -16,6 +27,7 @@ exports.getAllFood = async (req, res) => {
       maxTime,
       hasOffer,
       isAvailable,
+      includeUnavailable,
       isBestseller,
       sort
     } = req.query;
@@ -32,23 +44,30 @@ exports.getAllFood = async (req, res) => {
     `;
     const params = [];
 
-    // Filter available unless explicitly requested
+    // Filter available unless explicitly requested or includeUnavailable=true
     if (isAvailable !== undefined) {
       query += ' AND fi.is_available = ?';
       params.push(isAvailable === 'true' || isAvailable === '1' ? 1 : 0);
+    } else if (includeUnavailable === 'true' || includeUnavailable === '1') {
+      query += ' AND r.is_active = TRUE AND r.is_approved = TRUE';
     } else {
       query += ' AND fi.is_available = TRUE AND r.is_active = TRUE AND r.is_approved = TRUE';
     }
 
     if (search) {
-      query += ' AND (fi.name LIKE ? OR fi.description LIKE ? OR r.name LIKE ?)';
-      const term = `%${search}%`;
-      params.push(term, term, term);
+      query += ' AND (fi.name LIKE ? OR fi.description LIKE ? OR r.name LIKE ? OR c.name LIKE ?)';
+      const term = `%${search.trim()}%`;
+      params.push(term, term, term, term);
     }
 
     if (category) {
       query += ' AND (c.slug = ? OR c.name = ?)';
       params.push(category, category);
+    }
+
+    if (categoryId) {
+      query += ' AND fi.category_id = ?';
+      params.push(parseInt(categoryId, 10));
     }
 
     if (restaurantId) {
@@ -101,9 +120,7 @@ exports.getAllFood = async (req, res) => {
 
     const formatted = rows.map(item => ({
       ...item,
-      customization_options: typeof item.customization_options === 'string'
-        ? JSON.parse(item.customization_options || '[]')
-        : (item.customization_options || [])
+      customization_options: safeJsonParse(item.customization_options, [])
     }));
 
     return res.json(formatted);
@@ -135,9 +152,7 @@ exports.getFoodById = async (req, res) => {
     }
 
     const item = rows[0];
-    item.customization_options = typeof item.customization_options === 'string'
-      ? JSON.parse(item.customization_options || '[]')
-      : (item.customization_options || []);
+    item.customization_options = safeJsonParse(item.customization_options, []);
 
     return res.json(item);
   } catch (error) {
@@ -165,9 +180,7 @@ exports.getRecommended = async (req, res) => {
 
     const formatted = rows.map(item => ({
       ...item,
-      customization_options: typeof item.customization_options === 'string'
-        ? JSON.parse(item.customization_options || '[]')
-        : (item.customization_options || [])
+      customization_options: safeJsonParse(item.customization_options, [])
     }));
 
     return res.json(formatted);
@@ -250,6 +263,7 @@ exports.addFood = async (req, res) => {
     ]);
 
     const [created] = await pool.query('SELECT * FROM food_items WHERE id = ?', [result.insertId]);
+    req.io?.emit('catalog:updated', { type: 'food', action: 'created', id: result.insertId });
     return res.status(201).json({
       success: true,
       message: 'Food item added successfully.',
@@ -339,6 +353,7 @@ exports.updateFood = async (req, res) => {
     ]);
 
     const [updated] = await pool.query('SELECT * FROM food_items WHERE id = ?', [id]);
+    req.io?.emit('catalog:updated', { type: 'food', action: 'updated', id });
     return res.json({
       success: true,
       message: 'Food item updated successfully.',
@@ -369,6 +384,7 @@ exports.deleteFood = async (req, res) => {
     }
 
     await pool.query('DELETE FROM food_items WHERE id = ?', [id]);
+    req.io?.emit('catalog:updated', { type: 'food', action: 'deleted', id });
     return res.json({ success: true, message: 'Food item deleted successfully.' });
   } catch (error) {
     console.error('Delete food error:', error);
@@ -438,9 +454,7 @@ exports.getFavoriteFoods = async (req, res) => {
 
     return res.json(rows.map(item => ({
       ...item,
-      customization_options: typeof item.customization_options === 'string'
-        ? JSON.parse(item.customization_options || '[]')
-        : (item.customization_options || [])
+      customization_options: safeJsonParse(item.customization_options, [])
     })));
   } catch (error) {
     console.error('Get favorite foods error:', error);

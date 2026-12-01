@@ -619,24 +619,34 @@ exports.createFoodItem = async (req, res) => {
       is_recommended = false, ingredients, preparation_time = 20, calories = 350
     } = req.body;
 
-    if (!restaurant_id || !category_id || !name || !price) {
+    if (!restaurant_id || !category_id || !name || price === undefined || price === '') {
       return res.status(400).json({ success: false, error: 'Restaurant, category, name, and price are required.' });
     }
 
+    const numPrice = parseFloat(price);
+    if (Number.isNaN(numPrice) || numPrice < 0) {
+      return res.status(400).json({ success: false, error: 'Please provide a valid non-negative price.' });
+    }
+    const numOriginal = original_price ? parseFloat(original_price) : null;
+    const discountPercent = numOriginal && numOriginal > numPrice
+      ? Math.round(((numOriginal - numPrice) / numOriginal) * 100)
+      : 0;
+
     const [result] = await pool.query(`
       INSERT INTO food_items (
-        restaurant_id, category_id, name, description, ingredients, price, original_price,
+        restaurant_id, category_id, name, description, ingredients, price, original_price, discount_percent,
         image_url, is_veg, is_available, is_bestseller, is_featured, is_recommended,
         preparation_time, calories
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?, ?)
     `, [
       restaurant_id,
       category_id,
       name.trim(),
       description || '',
       ingredients || '',
-      parseFloat(price),
-      original_price ? parseFloat(original_price) : null,
+      numPrice,
+      numOriginal,
+      discountPercent,
       image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80',
       is_veg ? 1 : 0,
       is_bestseller ? 1 : 0,
@@ -647,6 +657,7 @@ exports.createFoodItem = async (req, res) => {
     ]);
 
     await logAdminAction(req.user.id, req.user.name, 'CREATE_FOOD_ITEM', 'food', result.insertId, `Added food dish: ${name}`, req);
+    req.app.get('io')?.emit('catalog:updated', { type: 'food', action: 'created', id: result.insertId });
 
     const [created] = await pool.query('SELECT * FROM food_items WHERE id = ?', [result.insertId]);
     return res.status(201).json(created[0]);
@@ -688,6 +699,7 @@ exports.updateFoodItem = async (req, res) => {
     ]);
 
     await logAdminAction(req.user.id, req.user.name, 'UPDATE_FOOD_ITEM', 'food', id, `Updated food item ID ${id}`, req);
+    req.app.get('io')?.emit('catalog:updated', { type: 'food', action: 'updated', id });
 
     return res.json({ success: true, message: 'Food item updated successfully.' });
   } catch (error) {
@@ -700,6 +712,7 @@ exports.deleteFoodItem = async (req, res) => {
   try {
     await pool.query('DELETE FROM food_items WHERE id = ?', [req.params.id]);
     await logAdminAction(req.user.id, req.user.name, 'DELETE_FOOD_ITEM', 'food', req.params.id, `Deleted food item ID ${req.params.id}`, req);
+    req.app.get('io')?.emit('catalog:updated', { type: 'food', action: 'deleted', id: req.params.id });
     return res.json({ success: true, message: 'Food item deleted successfully.' });
   } catch (error) {
     console.error('Delete food item error:', error);
@@ -711,6 +724,7 @@ exports.toggleFoodAvailability = async (req, res) => {
   try {
     const { is_available } = req.body;
     await pool.query('UPDATE food_items SET is_available = ? WHERE id = ?', [is_available ? 1 : 0, req.params.id]);
+    req.app.get('io')?.emit('catalog:updated', { type: 'food', action: 'toggled', id: req.params.id });
     return res.json({ success: true, message: `Food availability updated.` });
   } catch (error) {
     console.error('Toggle food availability error:', error);

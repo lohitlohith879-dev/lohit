@@ -49,11 +49,15 @@ export function AuthProvider({ children }) {
       if (token) {
         try {
           const res = await api.getMe();
-          setUser(res.user);
-          await Promise.all([refreshNotifications(), refreshMembership()]);
+          if (res?.user) {
+            setUser(res.user);
+            await Promise.all([refreshNotifications(), refreshMembership()]);
+          }
         } catch (err) {
           console.error('Failed to restore session:', err);
-          logout();
+          if (err?.status === 401 || err?.status === 403) {
+            logout();
+          }
         }
       }
       setLoading(false);
@@ -82,6 +86,9 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const res = await api.login({ email, password });
+    if (!res?.token || !res?.user) {
+      throw new Error('Invalid login response from server.');
+    }
     localStorage.setItem('snakky_token', res.token);
     setToken(res.token);
     setUser(res.user);
@@ -91,6 +98,9 @@ export function AuthProvider({ children }) {
 
   const adminLogin = async (email, password) => {
     const res = await api.adminLogin({ email, password });
+    if (!res?.token || !res?.user || res.user.role !== 'admin') {
+      throw new Error('Invalid administrator authentication response.');
+    }
     localStorage.setItem('snakky_token', res.token);
     setToken(res.token);
     setUser(res.user);
@@ -99,6 +109,9 @@ export function AuthProvider({ children }) {
 
   const register = async (payload) => {
     const res = await api.register(payload);
+    if (!res?.token || !res?.user) {
+      throw new Error('Invalid registration response from server.');
+    }
     localStorage.setItem('snakky_token', res.token);
     setToken(res.token);
     setUser(res.user);

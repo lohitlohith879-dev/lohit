@@ -11,6 +11,9 @@ export default function FoodCard({ item, onOpenCustomizer, isFavorite = false, o
   const cartItems = cart.items ? cart.items.filter(it => it.foodItemId === item.id) : [];
   const totalQty = cartItems.reduce((sum, it) => sum + it.quantity, 0);
 
+  const isAvailable = item.is_available !== 0 && item.is_available !== false;
+  const fallbackImg = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80';
+
   const hasCustomizations = item.customization_options && item.customization_options.length > 0;
   const discountPct = item.discount_percent > 0
     ? item.discount_percent
@@ -83,6 +86,18 @@ export default function FoodCard({ item, onOpenCustomizer, isFavorite = false, o
                 {discountPct}% OFF
               </span>
             )}
+
+            {item.category_name && (
+              <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">
+                {item.category_name}
+              </span>
+            )}
+
+            {!isAvailable && (
+              <span className="text-[10px] font-bold text-red-700 bg-red-50 px-2 py-0.5 rounded-full border border-red-200">
+                Unavailable
+              </span>
+            )}
           </div>
 
           <h3 className="font-bold text-gray-900 text-sm group-hover:text-snakky-600 transition-colors line-clamp-1">
@@ -121,9 +136,14 @@ export default function FoodCard({ item, onOpenCustomizer, isFavorite = false, o
         <div className="relative flex flex-col items-center flex-shrink-0">
           <div className="w-28 h-28 rounded-2xl overflow-hidden bg-gray-100 shadow-sm relative">
             <img
-              src={resolveAssetUrl(item.image_url) || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80'}
+              src={resolveAssetUrl(item.image_url) || fallbackImg}
+              onError={(e) => {
+                if (e.currentTarget.src !== fallbackImg) {
+                  e.currentTarget.src = fallbackImg;
+                }
+              }}
               alt={item.name}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              className={`w-full h-full object-cover transition-transform duration-300 ${isAvailable ? 'group-hover:scale-105' : 'grayscale opacity-70'}`}
               loading="lazy"
             />
             {onToggleFavorite && (
@@ -139,7 +159,11 @@ export default function FoodCard({ item, onOpenCustomizer, isFavorite = false, o
 
           {/* Add to Cart / Quantity Stepper */}
           <div className="absolute -bottom-3 shadow-md rounded-xl bg-white border border-gray-100 overflow-hidden">
-            {totalQty > 0 ? (
+            {!isAvailable ? (
+              <span className="px-4 py-1.5 bg-gray-100 text-gray-500 font-bold text-[11px] uppercase tracking-wide block cursor-not-allowed">
+                Sold Out
+              </span>
+            ) : totalQty > 0 ? (
               <div className="flex items-center bg-white text-snakky-600 font-bold text-xs">
                 <button
                   onClick={handleDecrement}

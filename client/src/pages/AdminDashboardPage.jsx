@@ -1,4 +1,4 @@
-﻿﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { resolveAssetUrl } from '../services/config';
 import { socket } from '../services/socket';
@@ -132,11 +132,11 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
   const loadAllData = async () => {
     try {
       setLoading(true);
+      const authCheck = await api.getAdminMetrics();
       const [
-        met, ana, custs, rests, foods, cats, ords, partners,
+        ana, custs, rests, foods, cats, ords, partners,
         pays, revBreakdown, cps, bnrs, revs, cmps, notifs, logs, stts, mems
       ] = await Promise.all([
-        api.getAdminMetrics().catch(() => ({ metrics: {} })),
         api.getAdminAnalytics().catch(() => null),
         api.getAdminCustomers().catch(() => []),
         api.getAdminRestaurants().catch(() => []),
@@ -155,6 +155,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
         api.getAdminSettings().catch(() => ({})),
         api.getAdminMemberships().catch(() => ({ plans: [], subscriptions: [], stats: {} }))
       ]);
+      const met = authCheck || { metrics: {} };
 
       setMetrics(met.metrics || {});
       setAnalytics(ana);
@@ -191,7 +192,10 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
       }
     } catch (err) {
       console.error('Failed to load admin data:', err);
-      showToast('Error syncing telemetry from MySQL backend', 'error');
+      showToast(err.message || 'Error syncing telemetry from MySQL backend', 'error');
+      if (err?.status === 401 || err?.status === 403) {
+        onLogout?.();
+      }
     } finally {
       setLoading(false);
     }
@@ -3482,6 +3486,132 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                 className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold text-white text-xs shadow-lg shadow-purple-600/30"
               >
                 Add Dish to Menu
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT FOOD ITEM MODAL */}
+      {editFoodModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 text-xs max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+              <h3 className="font-black text-base text-white">Edit Food Dish</h3>
+              <button onClick={() => setEditFoodModal(null)} className="p-1 rounded-lg bg-slate-800 text-slate-400">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateFood} className="py-4 space-y-4">
+              <div>
+                <label className="block text-slate-300 font-bold mb-1">Category</label>
+                <select
+                  required
+                  value={editFoodModal.category_id || ''}
+                  onChange={(e) => setEditFoodModal({ ...editFoodModal, category_id: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                >
+                  {categories.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold mb-1">Dish Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editFoodModal.name || ''}
+                  onChange={(e) => setEditFoodModal({ ...editFoodModal, name: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Price (₹)</label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    step="0.01"
+                    value={editFoodModal.price ?? ''}
+                    onChange={(e) => setEditFoodModal({ ...editFoodModal, price: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Original Price (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editFoodModal.original_price ?? ''}
+                    onChange={(e) => setEditFoodModal({ ...editFoodModal, original_price: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold mb-1">Photo Image URL</label>
+                <input
+                  type="url"
+                  value={editFoodModal.image_url || ''}
+                  onChange={(e) => setEditFoodModal({ ...editFoodModal, image_url: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                  placeholder="https://..."
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={editFoodModal.description || ''}
+                  onChange={(e) => setEditFoodModal({ ...editFoodModal, description: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editFoodModal.is_veg)}
+                    onChange={(e) => setEditFoodModal({ ...editFoodModal, is_veg: e.target.checked })}
+                    className="rounded text-purple-600"
+                  />
+                  <span>Pure Veg</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editFoodModal.is_bestseller)}
+                    onChange={(e) => setEditFoodModal({ ...editFoodModal, is_bestseller: e.target.checked })}
+                    className="rounded text-purple-600"
+                  />
+                  <span>Bestseller</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editFoodModal.is_available)}
+                    onChange={(e) => setEditFoodModal({ ...editFoodModal, is_available: e.target.checked })}
+                    className="rounded text-purple-600"
+                  />
+                  <span>Available</span>
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={actionLoading}
+                className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold text-white text-xs shadow-lg shadow-purple-600/30"
+              >
+                Save Food Changes
               </button>
             </form>
           </div>

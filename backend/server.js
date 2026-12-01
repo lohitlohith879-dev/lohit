@@ -48,12 +48,36 @@ if (isProduction && allowedOrigins.length === 0) {
   console.warn('⚠️  FRONTEND_URL is not set in production. Cross-origin browser requests will be blocked until FRONTEND_URL is configured.');
 }
 
+function matchesAllowedOrigin(normalizedOrigin, allowedEntry) {
+  if (normalizedOrigin === allowedEntry) return true;
+
+  // Support explicit wildcard patterns like https://*.vercel.app or https://snakky-*.vercel.app
+  if (allowedEntry.includes('*')) {
+    const escaped = allowedEntry
+      .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '[^.]+');
+    return new RegExp(`^${escaped}$`, 'i').test(normalizedOrigin);
+  }
+
+  // If a Vercel production domain (e.g. https://snakky12.vercel.app) is configured,
+  // also permit that same project's Vercel preview deployments (https://snakky12-*.vercel.app).
+  const vercelMatch = allowedEntry.match(/^https:\/\/([a-z0-9-]+)\.vercel\.app$/i);
+  if (vercelMatch) {
+    const project = vercelMatch[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`^https://${project}-[a-z0-9-]+\\.vercel\\.app$`, 'i').test(normalizedOrigin)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function isOriginAllowed(origin) {
   if (!origin) return true; // Mobile apps, curl, Postman, Render healthchecks
   const normalized = origin.trim().replace(/\/+$/, '');
   if (!isProduction) return true;
   if (allowedOrigins.length === 0) return false;
-  return allowedOrigins.includes(normalized);
+  return allowedOrigins.some((entry) => matchesAllowedOrigin(normalized, entry));
 }
 
 const corsOptions = {

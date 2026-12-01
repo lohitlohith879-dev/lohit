@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Shield, Lock, Mail, Eye, EyeOff, AlertTriangle, 
-  CheckCircle2, ArrowRight, ArrowLeft, KeyRound, Sparkles
+import {
+  Shield, Lock, Mail, Eye, EyeOff, AlertTriangle,
+  CheckCircle2, ArrowRight, ArrowLeft, KeyRound
 } from 'lucide-react';
 
 export default function AdminLoginPage({ onLoginSuccess, onBackToStore }) {
   const { adminLogin } = useAuth();
-  const [email, setEmail] = useState('admin@snakky.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -18,33 +18,27 @@ export default function AdminLoginPage({ onLoginSuccess, onBackToStore }) {
     e.preventDefault();
     setError('');
     setSuccessMsg('');
-    setLoading(true);
 
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) {
+      setError('Administrator email and password are required.');
+      return;
+    }
+
+    setLoading(true);
     try {
-      const res = await adminLogin(email, password);
-      setSuccessMsg('Access Authorized. Redirecting to Root Admin Console...');
+      const res = await adminLogin(cleanEmail, password);
+      setSuccessMsg('Access Authorized. Redirecting to Super Admin Console...');
       setTimeout(() => {
         if (onLoginSuccess) {
           onLoginSuccess(res.user);
         }
-      }, 700);
+      }, 350);
     } catch (err) {
       setError(err.message || 'Authentication failed. Please verify administrator credentials.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const fillAdminCredentials = () => {
-    setEmail('admin@snakky.com');
-    setPassword('admin123');
-    setError('');
-  };
-
-  const fillCustomerCredentials = () => {
-    setEmail('customer.arun@snakky.com');
-    setPassword('password123');
-    setError('');
   };
 
   return (
@@ -170,34 +164,6 @@ export default function AdminLoginPage({ onLoginSuccess, onBackToStore }) {
               )}
             </button>
           </form>
-
-          {/* Quick Demo Credentials Helper */}
-          <div className="mt-8 pt-6 border-t border-slate-800">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 text-center mb-3">
-              One-Click Evaluator Credentials
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={fillAdminCredentials}
-                className="py-2 px-3 rounded-lg bg-purple-950/50 hover:bg-purple-900/60 border border-purple-500/30 text-purple-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
-                <span>Fill Super Admin</span>
-              </button>
-              <button
-                type="button"
-                onClick={fillCustomerCredentials}
-                title="Click to test that customer credentials are strictly rejected by this admin portal"
-                className="py-2 px-3 rounded-lg bg-slate-800/60 hover:bg-slate-800 border border-slate-700 text-gray-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <span>Test Non-Admin (Rejection)</span>
-              </button>
-            </div>
-            <div className="mt-3 text-[11px] text-gray-400 text-center">
-              Super Admin: <code className="text-purple-300 bg-purple-950/60 px-1 py-0.5 rounded">admin@snakky.com</code> / <code className="text-purple-300 bg-purple-950/60 px-1 py-0.5 rounded">admin123</code>
-            </div>
-          </div>
 
         </div>
       </div>
