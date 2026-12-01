@@ -5,6 +5,7 @@ import { CartProvider, useCart } from './context/CartContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import QuickRoleBar from './components/QuickRoleBar';
+import MobileBottomNav from './components/MobileBottomNav';
 import AuthModal from './components/AuthModal';
 import CustomizerModal from './components/CustomizerModal';
 import CheckoutModal from './components/CheckoutModal';
@@ -18,6 +19,7 @@ import RestaurantDashboardPage from './pages/RestaurantDashboardPage';
 import DeliveryPartnerDashboardPage from './pages/DeliveryPartnerDashboardPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminLoginPage from './pages/AdminLoginPage';
+import GoldMembershipPage from './pages/GoldMembershipPage';
 
 function AppContent() {
   const { user, logout, authModalOpen, setAuthModalOpen, authModalTab } = useAuth();
@@ -31,8 +33,14 @@ function AppContent() {
   const [selectedRestaurantId, setSelectedRestaurantId] = useState(null);
   const [activeTrackingOrderId, setActiveTrackingOrderId] = useState(null);
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedLocation, setSelectedLocation] = useState({
+    label: 'Indiranagar, Bangalore',
+    city: '',
+    lat: 12.9784,
+    lng: 77.6408
+  });
 
-  // Handlers for switching views
   const handleSelectRestaurant = (restaurantId) => {
     setSelectedRestaurantId(restaurantId);
     setActiveTab('restaurant-view');
@@ -61,8 +69,7 @@ function AppContent() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-gray-900 selection:bg-snakky-100 selection:text-snakky-600">
-      
+    <div className="min-h-screen flex flex-col bg-white text-gray-900 selection:bg-snakky-100 selection:text-snakky-600 pb-14 md:pb-0">
       {/* 1. Quick Live Persona / Role Bar */}
       <QuickRoleBar activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -71,6 +78,10 @@ function AppContent() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         onOpenAuth={() => setAuthModalOpen(true)}
+        searchQuery={searchQuery}
+        onSearch={setSearchQuery}
+        selectedLocation={selectedLocation}
+        onLocationChange={setSelectedLocation}
       />
 
       {/* 3. Main Route Views */}
@@ -80,6 +91,10 @@ function AppContent() {
             onSelectRestaurant={handleSelectRestaurant}
             onOpenCustomizer={(item) => setCustomizerItem(item)}
             onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenGold={() => setActiveTab('gold')}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            selectedLocation={selectedLocation}
           />
         )}
 
@@ -89,6 +104,14 @@ function AppContent() {
             onBack={() => setActiveTab('home')}
             onOpenCustomizer={(item) => setCustomizerItem(item)}
             onGoToCart={() => setActiveTab('cart')}
+            onOpenAuth={() => setAuthModalOpen(true)}
+          />
+        )}
+
+        {activeTab === 'gold' && (
+          <GoldMembershipPage
+            onBack={() => setActiveTab('home')}
+            onOpenAuth={() => setAuthModalOpen(true)}
           />
         )}
 
@@ -97,6 +120,7 @@ function AppContent() {
             onBack={() => setActiveTab('home')}
             onOpenCheckout={() => setCheckoutModalOpen(true)}
             onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenGold={() => setActiveTab('gold')}
           />
         )}
 
@@ -107,10 +131,13 @@ function AppContent() {
           />
         )}
 
-        {(activeTab === 'profile' || activeTab === 'orders' || activeTab === 'favorites') && (
+        {(activeTab === 'profile' || activeTab === 'orders' || activeTab === 'favorites' || activeTab === 'notifications') && (
           <CustomerProfilePage
+            initialTab={activeTab === 'profile' ? 'orders' : activeTab}
             onTrackOrder={handleStartTracking}
             onSelectRestaurant={handleSelectRestaurant}
+            onGoToCart={() => setActiveTab('cart')}
+            onOpenGold={() => setActiveTab('gold')}
           />
         )}
 
@@ -154,6 +181,12 @@ function AppContent() {
       {/* 5. Footer */}
       <Footer onOpenAdminLogin={() => setActiveTab('admin-login')} />
 
+      {/* 6. Mobile Bottom Navigation */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        onOpenAuth={() => setAuthModalOpen(true)}
+      />
     </div>
   );
 }

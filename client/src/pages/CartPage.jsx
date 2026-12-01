@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Trash2, Plus, Minus, Tag, ArrowRight, ShoppingBag, 
-  ChevronLeft, Sparkles, ShieldCheck, Check 
+import {
+  Trash2, Plus, Minus, Tag, ArrowRight, ShoppingBag,
+  ChevronLeft, Sparkles, ShieldCheck, Check, Crown
 } from 'lucide-react';
 
-export default function CartPage({ onBack, onOpenCheckout, onOpenAuth }) {
+export default function CartPage({ onBack, onOpenCheckout, onOpenAuth, onOpenGold }) {
   const { cart, updateQuantity, clearCart, applyCoupon, removeCoupon } = useCart();
-  const { user } = useAuth();
+  const { user, isGoldMember } = useAuth();
   
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -221,11 +221,15 @@ export default function CartPage({ onBack, onOpenCheckout, onOpenAuth }) {
               {/* Quick Coupon suggestions */}
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <span className="text-[10px] text-gray-400 font-bold uppercase">Popular Offers:</span>
-                {['SNAKKY50', 'FEAST120', 'WELCOME', 'FREEDEL'].map(c => (
+                {['SNAKKY50', 'FEAST120', 'WELCOME', 'FREEDEL', ...(isGoldMember ? ['GOLD20'] : [])].map(c => (
                   <button
                     key={c}
                     onClick={() => handleApplyCoupon(c)}
-                    className="text-[11px] font-bold text-snakky-600 bg-snakky-50 hover:bg-snakky-100 px-2.5 py-1 rounded-lg border border-snakky-200 transition-colors"
+                    className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors ${
+                      c === 'GOLD20'
+                        ? 'text-amber-800 bg-amber-100 hover:bg-amber-200 border-amber-300'
+                        : 'text-snakky-600 bg-snakky-50 hover:bg-snakky-100 border-snakky-200'
+                    }`}
                   >
                     {c}
                   </button>
@@ -251,8 +255,10 @@ export default function CartPage({ onBack, onOpenCheckout, onOpenAuth }) {
                 <div className="flex items-center justify-between text-gray-600">
                   <div className="flex items-center gap-1">
                     <span>Delivery Partner Fee</span>
-                    {cart.subtotal > 499 && (
-                      <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-1 rounded">FREE</span>
+                    {(cart.delivery_fee === 0 && cart.subtotal > 0) && (
+                      <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-1.5 rounded">
+                        {cart.delivery_saved > 0 ? 'GOLD FREE' : 'FREE'}
+                      </span>
                     )}
                   </div>
                   <span className="font-bold text-gray-800">
@@ -270,11 +276,35 @@ export default function CartPage({ onBack, onOpenCheckout, onOpenAuth }) {
                   <span className="font-bold text-gray-800">₹{cart.platform_fee}</span>
                 </div>
 
-                {cart.discount > 0 && (
+                {cart.gold_discount > 0 && (
+                  <div className="flex items-center justify-between text-amber-700 font-bold">
+                    <span className="flex items-center gap-1">
+                      <Crown className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                      Snakky Gold Savings
+                    </span>
+                    <span>-₹{cart.gold_discount}</span>
+                  </div>
+                )}
+
+                {(cart.coupon_discount > 0 || (cart.discount > 0 && !cart.gold_discount)) && (
                   <div className="flex items-center justify-between text-emerald-600 font-bold">
                     <span>Coupon Discount</span>
-                    <span>-₹{cart.discount}</span>
+                    <span>-₹{cart.coupon_discount || cart.discount}</span>
                   </div>
+                )}
+
+                {!isGoldMember && onOpenGold && (
+                  <button
+                    type="button"
+                    onClick={onOpenGold}
+                    className="w-full p-2.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl flex items-center justify-between text-left transition-colors"
+                  >
+                    <div className="flex items-center gap-2 text-[11px] font-bold text-amber-900">
+                      <Crown className="w-4 h-4 text-amber-600 fill-amber-500 flex-shrink-0" />
+                      <span>Save on delivery & unlock extra 10% off with Gold</span>
+                    </div>
+                    <span className="text-[10px] font-black text-amber-700 uppercase">Explore →</span>
+                  </button>
                 )}
 
                 <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-base font-black text-gray-900">

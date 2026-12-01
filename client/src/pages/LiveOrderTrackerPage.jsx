@@ -33,6 +33,7 @@ export default function LiveOrderTrackerPage({ orderId, onBack }) {
   const [showReview, setShowReview] = useState(false);
   const [rating, setRating] = useState(5);
   const [reviewText, setReviewText] = useState('');
+  const [reviewPhotos, setReviewPhotos] = useState([]);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
 
   // Contact simulation modal
@@ -146,17 +147,22 @@ export default function LiveOrderTrackerPage({ orderId, onBack }) {
     }
   };
 
-  // Submit Review
+  // Submit Verified Review (with optional food photos)
   const handleSubmitReview = async () => {
     try {
-      await api.submitReview(order.id, {
-        rating,
-        foodRating: rating,
-        deliveryRating: rating,
-        reviewText
+      const formData = new FormData();
+      formData.append('rating', String(rating));
+      formData.append('foodRating', String(rating));
+      formData.append('deliveryRating', String(rating));
+      formData.append('reviewText', reviewText || '');
+      reviewPhotos.slice(0, 3).forEach((file) => {
+        formData.append('photos', file);
       });
+
+      await api.submitReview(order.id, formData);
       setReviewSubmitted(true);
       setShowReview(false);
+      setReviewPhotos([]);
       fetchOrder();
     } catch (err) {
       alert(err.message);
@@ -587,11 +593,24 @@ export default function LiveOrderTrackerPage({ orderId, onBack }) {
               className="w-full p-3 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-snakky-500"
             />
 
+            <div>
+              <label className="text-[11px] font-bold text-gray-600 block mb-1">
+                Upload Food Photos (optional, max 3)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(e) => setReviewPhotos(Array.from(e.target.files || []).slice(0, 3))}
+                className="w-full text-xs text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-snakky-50 file:text-snakky-600 hover:file:bg-snakky-100"
+              />
+            </div>
+
             <button
               onClick={handleSubmitReview}
               className="w-full py-3 bg-snakky-500 hover:bg-snakky-600 text-white font-extrabold text-xs rounded-xl shadow-md transition-colors"
             >
-              Submit Review
+              Submit Verified Review
             </button>
           </div>
         </div>

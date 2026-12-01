@@ -1,7 +1,35 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { pool } = require('../config/db');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'snakky_jwt_super_secret_production_key_2026';
+const PLACEHOLDER_JWT_SECRETS = new Set([
+  'your_jwt_secret_here',
+  'change_this_to_a_long_random_secret_at_least_32_chars',
+  'REPLACE_ME'
+]);
+
+function resolveJwtSecret() {
+  const envSecret = (process.env.JWT_SECRET || '').trim();
+  const isPlaceholder = !envSecret || PLACEHOLDER_JWT_SECRETS.has(envSecret);
+
+  if (process.env.NODE_ENV === 'production') {
+    if (isPlaceholder) {
+      throw new Error(
+        'JWT_SECRET environment variable must be set to a strong secret (min 32 chars) in production.'
+      );
+    }
+    return envSecret;
+  }
+
+  if (isPlaceholder) {
+    console.warn('⚠️  JWT_SECRET is not set; using local development-only fallback secret.');
+    return crypto.createHash('sha256').update('snakky-local-development-jwt-secret').digest('hex');
+  }
+
+  return envSecret;
+}
+
+const JWT_SECRET = resolveJwtSecret();
 
 /**
  * Verify JWT token and attach authenticated user to req.user

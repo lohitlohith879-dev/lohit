@@ -73,21 +73,51 @@ export default function DeliveryPartnerDashboardPage() {
     }
   };
 
+  const [gpsStatus, setGpsStatus] = useState('');
+
   const handleUpdateStatus = async (newStatus) => {
     if (!activeOrder) return;
     try {
       await api.updateDeliveryOrderStatus(activeOrder.id, newStatus);
-      // Also emit simulated GPS coordinate jump
-      if (newStatus === 'picked_up') {
-        socket.emit('delivery:send_location', {
-          orderId: activeOrder.id,
-          latitude: 12.9750,
-          longitude: 77.6300
-        });
+      // Emit GPS coordinate jump to order_number room
+      if (newStatus === 'picked_up' || newStatus === 'out_for_delivery') {
+        const lat = 12.9750 + (Math.random() - 0.5) * 0.005;
+        const lng = 77.6300 + (Math.random() - 0.5) * 0.005;
+        await api.updateDeliveryLocation({
+          latitude: lat,
+          longitude: lng,
+          orderId: activeOrder.order_number || activeOrder.id
+        }).catch(() => {});
       }
       loadData();
     } catch (err) {
       alert(err.message);
+    }
+  };
+
+  const handleShareLiveGps = () => {
+    if (!activeOrder) return;
+    const sendCoords = async (latitude, longitude) => {
+      try {
+        await api.updateDeliveryLocation({
+          latitude,
+          longitude,
+          orderId: activeOrder.order_number || activeOrder.id
+        });
+        setGpsStatus(`Live GPS synced (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`);
+        setTimeout(() => setGpsStatus(''), 3500);
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => sendCoords(pos.coords.latitude, pos.coords.longitude),
+        () => sendCoords(12.9742 + (Math.random() - 0.5) * 0.01, 77.6315 + (Math.random() - 0.5) * 0.01)
+      );
+    } else {
+      sendCoords(12.9742, 77.6315);
     }
   };
 
@@ -306,7 +336,22 @@ export default function DeliveryPartnerDashboardPage() {
 
                 {/* Status Changer Actions */}
                 <div className="pt-4 border-t border-gray-100 flex flex-col gap-3">
-                  <span className="text-xs font-bold text-gray-700">Update Delivery Progress:</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-gray-700">Update Delivery Progress:</span>
+                    <button
+                      type="button"
+                      onClick={handleShareLiveGps}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-extrabold border border-blue-200 transition-colors"
+                    >
+                      <Navigation className="w-3.5 h-3.5" />
+                      <span>Broadcast Live GPS</span>
+                    </button>
+                  </div>
+                  {gpsStatus && (
+                    <div className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                      📡 {gpsStatus}
+                    </div>
+                  )}
                   
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <button
@@ -388,28 +433,63 @@ export default function DeliveryPartnerDashboardPage() {
 
         {/* TAB 3: EARNINGS & TRIP HISTORY */}
         {activeTab === 'history' && (
-          <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6 max-w-4xl mx-auto">
-            <h3 className="font-black text-gray-900 text-lg">Completed Delivery Trips & Payouts</h3>
+          <div className="space-y-6 max-w-4xl mx-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm">
+                <div className="text-[11px] font-bold text-gray-400 uppercase">Today's Earnings</div>
+                <div className="text-2xl font-black text-emerald-600 mt-1">₹{summary?.todayEarnings || 0}</div>
+                <div className="text-[10px] text-gray-400 font-bold mt-1">{summary?.todayTrips || 0} trips today</div>
+              </div>
+              <div className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm">
+                <div className="text-[11px] font-bold text-gray-400 uppercase">Last 7 Days Earnings</div>
+                <div className="text-2xl font-black text-snakky-600 mt-1">₹{summary?.weeklyEarnings || 0}</div>
+                <div className="text-[10px] text-gray-400 font-bold mt-1">{summary?.weeklyTrips || 0} trips this week</div>
+              </div>
+              <div className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm">
+                <div className="text-[11px] font-bold text-gray-400 uppercase">Lifetime Earnings</div>
+                <div className="text-2xl font-black text-gray-900 mt-1">₹{summary?.totalEarnings || profile?.total_earnings || 0}</div>
+                <div className="text-[10px] text-gray-400 font-bold mt-1">{summary?.totalDeliveries || profile?.total_deliveries || 0} total trips</div>
+              </div>
+            </div>
 
-            <div className="divide-y divide-gray-100">
-              {history.length === 0 ? (
-                <p className="text-xs text-gray-400 text-center py-6">No completed trips yet.</p>
-              ) : (
-                history.map((trip, idx) => (
-                  <div key={idx} className="py-4 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="font-extrabold text-gray-900 text-sm">#{trip.id}</div>
-                      <div className="text-xs text-gray-500">{trip.restaurant_name} ➔ {trip.delivery_address?.split(',')[0]}</div>
-                      <div className="text-[10px] text-gray-400 mt-0.5">{new Date(trip.updated_at).toLocaleString()}</div>
+            {Array.isArray(summary?.dailyBreakdown) && summary.dailyBreakdown.length > 0 && (
+              <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm">
+                <h4 className="font-extrabold text-gray-900 text-sm mb-3">Daily Earnings Breakdown</h4>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {summary.dailyBreakdown.map((d) => (
+                    <div key={d.date} className="p-3 bg-gray-50 rounded-2xl border border-gray-100">
+                      <div className="text-[10px] font-bold text-gray-400">{d.date}</div>
+                      <div className="text-base font-black text-emerald-600 mt-0.5">₹{d.earnings}</div>
+                      <div className="text-[10px] text-gray-500 font-semibold">{d.trips} trip(s)</div>
                     </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
-                    <div className="text-right">
-                      <div className="text-emerald-600 font-black text-base">+₹50.00</div>
-                      <span className="text-[10px] font-bold text-gray-400">Credited to Balance</span>
+            <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6">
+              <h3 className="font-black text-gray-900 text-lg">Completed Delivery Trips & Payouts</h3>
+
+              <div className="divide-y divide-gray-100">
+                {history.length === 0 ? (
+                  <p className="text-xs text-gray-400 text-center py-6">No completed trips yet.</p>
+                ) : (
+                  history.map((trip, idx) => (
+                    <div key={idx} className="py-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="font-extrabold text-gray-900 text-sm">#{trip.order_number || trip.id}</div>
+                        <div className="text-xs text-gray-500">{trip.restaurant_name} ➔ {trip.delivery_address?.split(',')[0]}</div>
+                        <div className="text-[10px] text-gray-400 mt-0.5">{new Date(trip.updated_at).toLocaleString()}</div>
+                      </div>
+
+                      <div className="text-right">
+                        <div className="text-emerald-600 font-black text-base">+₹50.00</div>
+                        <span className="text-[10px] font-bold text-gray-400">Credited to Balance</span>
+                      </div>
                     </div>
-                  </div>
-                ))
-              )}
+                  ))
+                )}
+              </div>
             </div>
           </div>
         )}

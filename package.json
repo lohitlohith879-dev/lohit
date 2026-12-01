@@ -3,11 +3,15 @@
   "version": "1.0.0",
   "description": "SNAKKY – Full Food Ordering & Delivery Platform (Zomato/Swiggy inspired)",
   "scripts": {
-    "seed": "node server/seed.js",
-    "server": "node server/server.js",
+    "start": "npm --prefix backend start",
+    "seed": "npm --prefix backend run init-db",
+    "init-db": "npm --prefix backend run init-db",
+    "server": "npm --prefix backend start",
+    "server:dev": "npm --prefix backend run dev",
     "client": "npm --prefix client run dev",
     "build": "npm --prefix client run build",
-    "preview": "npm --prefix client run preview"
+    "preview": "npm --prefix client run preview",
+    "test": "npm --prefix backend test"
   },
   "keywords": [
     "food-delivery",
@@ -16,12 +20,17 @@
     "socket.io",
     "express",
     "react",
-    "sqlite"
+    "mysql",
+    "mysql2",
+    "railway"
   ],
   "author": "SNAKKY Team",
   "license": "ISC",
-  "main": "index.js",
+  "main": "backend/server.js",
   "type": "commonjs",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",

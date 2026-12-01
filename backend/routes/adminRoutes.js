@@ -2,11 +2,15 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
 const adminController = require('../controllers/adminController');
 const paymentController = require('../controllers/paymentController');
 const { authenticate, authorize } = require('../middleware/authMiddleware');
 
 const qrDir = path.join(__dirname, '..', 'uploads', 'qr');
+if (!fs.existsSync(qrDir)) {
+  fs.mkdirSync(qrDir, { recursive: true });
+}
 const qrStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, qrDir),
   filename: (req, file, cb) => {
@@ -95,9 +99,16 @@ router.delete('/banners/:id', adminController.deleteBanner);
 
 // 12. Reviews & Complaints Management
 router.get('/reviews', adminController.getReviews);
+router.put('/reviews/:id/moderate', adminController.moderateReview);
 router.delete('/reviews/:id', adminController.deleteReview);
 router.get('/complaints', adminController.getComplaints);
 router.put('/complaints/:id', adminController.updateComplaint);
+
+// 13. Snakky Gold Membership Management
+router.get('/memberships', adminController.getMemberships);
+router.post('/memberships/plans', adminController.createMembershipPlan);
+router.put('/memberships/plans/:id', adminController.updateMembershipPlan);
+router.put('/memberships/users/:id/status', adminController.updateUserMembershipStatus);
 
 // 13. Notification Management & Broadcasts
 router.get('/notifications', adminController.getNotifications);

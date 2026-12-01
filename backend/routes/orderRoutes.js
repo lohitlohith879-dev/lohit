@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const orderController = require('../controllers/orderController');
 const { authenticate } = require('../middleware/authMiddleware');
+const { upload } = require('../middleware/uploadMiddleware');
 
 // Place order & payment verification
 router.post('/create', authenticate, orderController.createOrder);
@@ -14,7 +15,8 @@ router.get('/:id', orderController.getOrderById);
 router.get('/:id/invoice', orderController.getInvoice);
 
 // Actions
+router.post('/:id/reorder', authenticate, orderController.reorder);
 router.post('/:id/cancel', authenticate, orderController.cancelOrder);
-router.post('/:id/review', authenticate, orderController.submitReview);
+router.post('/:id/review', authenticate, upload.array('photos', 3), orderController.submitReview);
 
 module.exports = router;

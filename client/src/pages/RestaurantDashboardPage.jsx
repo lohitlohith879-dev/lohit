@@ -2,22 +2,25 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { socket } from '../services/socket';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Store, Power, Clock, CheckCircle2, XCircle, Plus, 
-  Edit, Trash2, TrendingUp, DollarSign, PackageCheck, AlertCircle, 
-  Sparkles, ChevronRight, X
+import {
+  Store, Power, Plus, Edit, Trash2, TrendingUp, PackageCheck, X,
+  MessageSquare, Star, ShieldCheck, Upload
 } from 'lucide-react';
+import { resolveAssetUrl } from '../services/config';
 
 export default function RestaurantDashboardPage() {
-  const { user } = useAuth();
   const [restaurant, setRestaurant] = useState(null);
   const [analytics, setAnalytics] = useState(null);
   const [orders, setOrders] = useState([]);
   const [selectedStatusTab, setSelectedStatusTab] = useState('all');
   const [menuItems, setMenuItems] = useState([]);
   const [categories, setCategories] = useState([]);
-  
-  const [activeTab, setActiveTab] = useState('orders'); // 'orders', 'menu', 'analytics'
+  const [reviews, setReviews] = useState([]);
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [replySavingId, setReplySavingId] = useState(null);
+  const [imageFile, setImageFile] = useState(null);
+
+  const [activeTab, setActiveTab] = useState('orders'); // 'orders', 'menu', 'analytics', 'reviews'
   const [loading, setLoading] = useState(true);
 
   // New item modal
@@ -28,6 +31,7 @@ export default function RestaurantDashboardPage() {
     category_id: '',
     price: '',
     original_price: '',
+    discount_percent: 0,
     description: '',
     image_url: '',
     is_veg: true,
@@ -39,17 +43,19 @@ export default function RestaurantDashboardPage() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [rest, ords, menuRes, analyticsRes] = await Promise.all([
+      const [rest, ords, menuRes, analyticsRes, revs] = await Promise.all([
         api.getMyRestaurant(),
         api.getRestaurantOrders(),
         api.getRestaurantMenu(),
-        api.getRestaurantAnalytics()
+        api.getRestaurantAnalytics(),
+        api.getRestaurantReviews().catch(() => [])
       ]);
       setRestaurant(rest);
       setOrders(ords);
       setMenuItems(menuRes.items || []);
       setCategories(menuRes.categories || []);
       setAnalytics(analyticsRes);
+      setReviews(Array.isArray(revs) ? revs : []);
 
       // Join restaurant socket room
       if (rest) {
@@ -124,16 +130,43 @@ export default function RestaurantDashboardPage() {
   const handleSaveItem = async (e) => {
     e.preventDefault();
     try {
+      let payload = formData;
+      if (imageFile) {
+        const fd = new FormData();
+        Object.entries(formData).forEach(([k, v]) => {
+          if (v !== undefined && v !== null) fd.append(k, String(v));
+        });
+        fd.append('image', imageFile);
+        payload = fd;
+      }
+
       if (editingItem) {
-        await api.updateRestaurantMenuItem(editingItem.id, formData);
+        await api.updateRestaurantMenuItem(editingItem.id, payload);
       } else {
-        await api.addRestaurantMenuItem(formData);
+        await api.addRestaurantMenuItem(payload);
       }
       setItemModalOpen(false);
       setEditingItem(null);
+      setImageFile(null);
       loadData();
     } catch (err) {
       alert(err.message);
+    }
+  };
+
+  const handleReplySubmit = async (reviewId) => {
+    const text = replyDrafts[reviewId];
+    if (!text || !text.trim()) return;
+    try {
+      setReplySavingId(reviewId);
+      await api.replyToRestaurantReview(reviewId, text.trim());
+      setReviews((prev) => prev.map((r) => (
+        r.id === reviewId ? { ...r, restaurant_reply: text.trim(), restaurant_replied_at: new Date().toISOString() } : r
+      )));
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setReplySavingId(null);
     }
   };
 
@@ -233,7 +266,17 @@ export default function RestaurantDashboardPage() {
               }`}
             >
               <TrendingUp className="w-3.5 h-3.5" />
-              <span>Sales & Reports</span>
+              <span>Sales & Analytics</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('reviews')}
+              className={`pb-3 border-b-2 flex items-center gap-2 transition-all ${
+                activeTab === 'reviews' ? 'border-snakky-500 text-snakky-600 font-black' : 'border-transparent text-gray-500 hover:text-gray-900'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Reviews ({reviews.length})</span>
             </button>
           </div>
         </div>
@@ -414,11 +457,13 @@ export default function RestaurantDashboardPage() {
               <button
                 onClick={() => {
                   setEditingItem(null);
+                  setImageFile(null);
                   setFormData({
                     name: '',
-                    category_id: categories[0]?.id || 'cat-biryani',
+                    category_id: categories[0]?.id || '',
                     price: '',
                     original_price: '',
+                    discount_percent: 0,
                     description: '',
                     image_url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80',
                     is_veg: true,
@@ -472,11 +517,13 @@ export default function RestaurantDashboardPage() {
                       <button
                         onClick={() => {
                           setEditingItem(item);
+                          setImageFile(null);
                           setFormData({
                             name: item.name,
                             category_id: item.category_id,
                             price: item.price,
                             original_price: item.original_price || item.price,
+                            discount_percent: item.discount_percent || 0,
                             description: item.description,
                             image_url: item.image_url,
                             is_veg: Boolean(item.is_veg),
@@ -505,30 +552,141 @@ export default function RestaurantDashboardPage() {
           </div>
         )}
 
-        {/* TAB 3: SALES & REPORTS */}
+        {/* TAB 3: SALES & ANALYTICS */}
         {activeTab === 'analytics' && (
-          <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6">
-            <h3 className="font-black text-gray-900 text-lg">Sales Performance & Order Metrics</h3>
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="p-6 bg-gradient-to-br from-snakky-500 to-amber-500 text-white rounded-3xl shadow-sm">
-                <span className="text-xs font-bold text-white/80">Net Sales Volume</span>
-                <div className="text-3xl font-black mt-2">₹{analytics?.stats?.todayRevenue || 0}</div>
-                <p className="text-xs text-white/80 mt-1">Calculated directly from confirmed orders</p>
+          <div className="space-y-6">
+            <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6">
+              <h3 className="font-black text-gray-900 text-lg">Revenue & Performance Analytics</h3>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="p-6 bg-gradient-to-br from-snakky-500 to-amber-500 text-white rounded-3xl shadow-sm">
+                  <span className="text-xs font-bold text-white/80">Total Confirmed Revenue</span>
+                  <div className="text-3xl font-black mt-2">₹{analytics?.stats?.totalRevenue || analytics?.stats?.todayRevenue || 0}</div>
+                  <p className="text-xs text-white/80 mt-1">Today: ₹{analytics?.stats?.todayRevenue || 0}</p>
+                </div>
+
+                <div className="p-6 bg-gray-50 rounded-3xl border border-gray-200">
+                  <span className="text-xs font-bold text-gray-400">Monthly Revenue</span>
+                  <div className="text-3xl font-black text-emerald-600 mt-2">₹{analytics?.stats?.monthlyRevenue || 0}</div>
+                  <p className="text-xs text-gray-500 mt-1">Current calendar month</p>
+                </div>
+
+                <div className="p-6 bg-gray-50 rounded-3xl border border-gray-200">
+                  <span className="text-xs font-bold text-gray-400">Completed vs Cancelled</span>
+                  <div className="text-3xl font-black text-gray-900 mt-2">
+                    {analytics?.stats?.completedOrders || 0} / {analytics?.stats?.cancelledOrders || 0}
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">Delivered vs cancelled orders</p>
+                </div>
               </div>
 
-              <div className="p-6 bg-gray-50 rounded-3xl border border-gray-200">
-                <span className="text-xs font-bold text-gray-400">Order Fulfillment Rate</span>
-                <div className="text-3xl font-black text-emerald-600 mt-2">98.4%</div>
-                <p className="text-xs text-gray-500 mt-1">Excellence in quick dispatch</p>
-              </div>
+              {/* Best-selling dishes */}
+              <div className="pt-4 border-t border-gray-100 grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div>
+                  <h4 className="font-extrabold text-gray-900 text-sm mb-3">Best-Selling Dishes</h4>
+                  {(!analytics?.bestSellingDishes || analytics.bestSellingDishes.length === 0) ? (
+                    <p className="text-xs text-gray-400">Order volume will populate best-selling analytics.</p>
+                  ) : (
+                    <div className="divide-y divide-gray-100">
+                      {analytics.bestSellingDishes.map((d, i) => (
+                        <div key={i} className="py-2.5 flex items-center justify-between text-xs">
+                          <div>
+                            <span className="font-bold text-gray-900">{d.name}</span>
+                            <span className="text-[11px] text-gray-400 block">{d.total_quantity} portions sold ({d.order_count} orders)</span>
+                          </div>
+                          <span className="font-black text-snakky-600">₹{Math.round(d.total_sales)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
-              <div className="p-6 bg-gray-50 rounded-3xl border border-gray-200">
-                <span className="text-xs font-bold text-gray-400">Average Preparation Time</span>
-                <div className="text-3xl font-black text-gray-900 mt-2">14 mins</div>
-                <p className="text-xs text-gray-500 mt-1">Faster than 90% of kitchens</p>
+                <div>
+                  <h4 className="font-extrabold text-gray-900 text-sm mb-3">Daily Revenue Breakdown (Last 7 Days)</h4>
+                  {(!analytics?.dailyRevenue || analytics.dailyRevenue.length === 0) ? (
+                    <p className="text-xs text-gray-400">No daily revenue entries in the past 7 days yet.</p>
+                  ) : (
+                    <div className="divide-y divide-gray-100">
+                      {analytics.dailyRevenue.map((day, i) => (
+                        <div key={i} className="py-2.5 flex items-center justify-between text-xs">
+                          <span className="font-bold text-gray-700">{day.date} ({day.day}) • {day.order_count} orders</span>
+                          <span className="font-black text-emerald-600">₹{Math.round(day.revenue)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* TAB 4: CUSTOMER REVIEWS & REPLIES */}
+        {activeTab === 'reviews' && (
+          <div className="space-y-4">
+            <h3 className="font-extrabold text-gray-900 text-lg">Verified Customer Reviews ({reviews.length})</h3>
+            {reviews.length === 0 ? (
+              <div className="bg-white rounded-3xl p-12 text-center border border-gray-100 text-xs text-gray-400">
+                No customer reviews yet for your kitchen.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {reviews.map((rev) => (
+                  <div key={rev.id} className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-gray-900">{rev.customer_name}</span>
+                          {Boolean(rev.is_verified_purchase) && (
+                            <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full inline-flex items-center gap-0.5">
+                              <ShieldCheck className="w-3 h-3" /> Verified #{rev.order_number}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400">{new Date(rev.created_at).toLocaleString()}</span>
+                      </div>
+                      <span className="flex items-center gap-1 bg-emerald-600 text-white text-xs font-black px-2 py-0.5 rounded-lg">
+                        {rev.rating} <Star className="w-3 h-3 fill-white" />
+                      </span>
+                    </div>
+
+                    {rev.review_text && <p className="text-xs text-gray-600 italic">"{rev.review_text}"</p>}
+
+                    {Array.isArray(rev.photos) && rev.photos.length > 0 && (
+                      <div className="flex gap-2">
+                        {rev.photos.map((p, idx) => (
+                          <img key={idx} src={resolveAssetUrl(p)} alt="Customer photo" className="w-14 h-14 rounded-xl object-cover border border-gray-200" />
+                        ))}
+                      </div>
+                    )}
+
+                    {rev.restaurant_reply && (
+                      <div className="p-3 bg-snakky-50 rounded-xl border border-snakky-100 text-xs text-gray-700">
+                        <strong className="text-snakky-700 block text-[11px]">Your Published Reply:</strong>
+                        {rev.restaurant_reply}
+                      </div>
+                    )}
+
+                    <div className="flex gap-2 pt-2">
+                      <input
+                        type="text"
+                        placeholder={rev.restaurant_reply ? 'Update your reply...' : 'Write a polite response to this customer...'}
+                        value={replyDrafts[rev.id] ?? rev.restaurant_reply ?? ''}
+                        onChange={(e) => setReplyDrafts({ ...replyDrafts, [rev.id]: e.target.value })}
+                        className="flex-1 px-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-snakky-500"
+                      />
+                      <button
+                        onClick={() => handleReplySubmit(rev.id)}
+                        disabled={replySavingId === rev.id}
+                        className="px-4 py-2 bg-snakky-500 hover:bg-snakky-600 text-white text-xs font-extrabold rounded-xl"
+                      >
+                        {replySavingId === rev.id ? 'Saving...' : 'Reply'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -560,7 +718,7 @@ export default function RestaurantDashboardPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="text-xs font-bold text-gray-700 block mb-1">Category</label>
                   <select
@@ -584,18 +742,40 @@ export default function RestaurantDashboardPage() {
                     className="w-full px-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-xl"
                   />
                 </div>
+
+                <div>
+                  <label className="text-xs font-bold text-gray-700 block mb-1">Discount (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={90}
+                    value={formData.discount_percent}
+                    onChange={e => setFormData({ ...formData, discount_percent: parseInt(e.target.value, 10) || 0 })}
+                    className="w-full px-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-xl"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-gray-700 block mb-1">Food Photography Image URL</label>
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-gray-700 block">Food Photography Image URL or Upload</label>
                 <input
                   type="url"
-                  required
+                  required={!imageFile}
                   placeholder="https://images.unsplash.com/..."
                   value={formData.image_url}
                   onChange={e => setFormData({ ...formData, image_url: e.target.value })}
                   className="w-full px-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-xl"
                 />
+                <label className="flex items-center gap-2 text-[11px] font-bold text-snakky-600 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{imageFile ? `Selected: ${imageFile.name}` : 'Or upload photo from device (Cloudinary/Static)'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => setImageFile(e.target.files?.[0] || null)}
+                  />
+                </label>
               </div>
 
               <div>

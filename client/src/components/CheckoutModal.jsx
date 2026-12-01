@@ -1,4 +1,4 @@
-﻿﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X, MapPin, Plus, CreditCard, Smartphone, Banknote,
   ShieldCheck, Check, Sparkles, QrCode, Copy, CheckCheck,
@@ -7,7 +7,7 @@ import {
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { BACKEND_URL } from '../services/config';
+import { resolveAssetUrl } from '../services/config';
 import { loadRazorpayScript } from '../utils/paymentHelpers';
 import confetti from 'canvas-confetti';
 
@@ -18,6 +18,8 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [deliveryInstructions, setDeliveryInstructions] = useState('');
+  const [deliveryScheduleMode, setDeliveryScheduleMode] = useState('now'); // 'now' | 'later'
+  const [scheduledFor, setScheduledFor] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('UPI'); // 'UPI', 'CARD', 'NETBANKING', 'COD'
 
   // Platform Payment Settings from Admin
@@ -62,6 +64,8 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
       setStatusNotice('');
       setPaymentProcessing(false);
       setLoading(false);
+      setDeliveryScheduleMode('now');
+      setScheduledFor('');
     }
   }, [isOpen, user]);
 
@@ -150,6 +154,12 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
 
     setError('');
     setStatusNotice('');
+
+    if (deliveryScheduleMode === 'later' && !scheduledFor) {
+      setError('Please pick a date and time for your scheduled delivery.');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -165,6 +175,9 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
         if (pendingOrder?.id) formData.append('orderId', pendingOrder.id);
         formData.append('addressId', selectedAddressId || '');
         formData.append('deliveryInstructions', deliveryInstructions || '');
+        if (deliveryScheduleMode === 'later' && scheduledFor) {
+          formData.append('scheduledFor', new Date(scheduledFor).toISOString());
+        }
         formData.append('utrReference', manualUtr.trim());
         formData.append('upiIdUsed', platformSettings.upi_id || '8123670980-2@ibl');
         if (manualScreenshotFile) {
@@ -187,7 +200,8 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
         const res = await api.createOrder({
           addressId: selectedAddressId,
           deliveryInstructions,
-          paymentMethod: 'COD'
+          paymentMethod: 'COD',
+          scheduledFor: deliveryScheduleMode === 'later' && scheduledFor ? new Date(scheduledFor).toISOString() : undefined
         });
 
         await fetchCart();
@@ -207,7 +221,8 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
         pendingOrderId: pendingOrder?.id || undefined,
         addressId: selectedAddressId,
         deliveryInstructions,
-        paymentMethod
+        paymentMethod,
+        scheduledFor: deliveryScheduleMode === 'later' && scheduledFor ? new Date(scheduledFor).toISOString() : undefined
       });
 
       const order = res.order;
@@ -221,8 +236,8 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
         setLoading(false);
         setError(
           'Razorpay Standard Checkout could not initialize (missing script or valid Test/Live Key ID). Your cart was NOT cleared and Order #' +
-            order.order_number +
-            ' was NOT confirmed.'
+          order.order_number +
+          ' was NOT confirmed.'
         );
         return;
       }
@@ -283,7 +298,7 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
             reason: response.error?.description || 'Transaction failed',
             razorpay_payment_id: response.error?.metadata?.payment_id || null
           });
-        } catch (_) {}
+        } catch (_) { }
         setError(
           `Payment Failed: ${response.error?.description || 'Transaction declined'}. Your cart items are preserved â€” click Retry Payment to try again.`
         );
@@ -448,8 +463,8 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                     key={addr.id}
                     onClick={() => setSelectedAddressId(addr.id)}
                     className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start justify-between ${isSelected
-                        ? 'border-snakky-500 bg-snakky-50/40 ring-1 ring-snakky-500'
-                        : 'border-gray-200 hover:border-gray-300 bg-white'
+                      ? 'border-snakky-500 bg-snakky-50/40 ring-1 ring-snakky-500'
+                      : 'border-gray-200 hover:border-gray-300 bg-white'
                       }`}
                   >
                     <div className="flex items-start gap-3">
@@ -475,18 +490,60 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
             </div>
           </div>
 
-          {/* 2. Delivery Instructions */}
-          <div>
-            <label className="text-xs font-bold text-gray-900 block mb-1">
-              Delivery Instructions (Optional)
-            </label>
-            <input
-              type="text"
-              value={deliveryInstructions}
-              onChange={e => setDeliveryInstructions(e.target.value)}
-              placeholder="e.g. Leave package with guard / Ring bell and leave at door"
-              className="w-full px-3.5 py-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-snakky-500/20 focus:border-snakky-500"
-            />
+          {/* 2. Delivery Schedule & Instructions */}
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs font-bold text-gray-900 block mb-1.5">
+                Delivery Timing
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeliveryScheduleMode('now')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
+                    deliveryScheduleMode === 'now'
+                      ? 'border-snakky-500 bg-snakky-50 text-snakky-700'
+                      : 'border-gray-200 bg-white text-gray-600'
+                  }`}
+                >
+                  ⚡ Deliver Now (25-35m)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeliveryScheduleMode('later')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
+                    deliveryScheduleMode === 'later'
+                      ? 'border-snakky-500 bg-snakky-50 text-snakky-700'
+                      : 'border-gray-200 bg-white text-gray-600'
+                  }`}
+                >
+                  ⏰ Schedule for Later
+                </button>
+              </div>
+              {deliveryScheduleMode === 'later' && (
+                <input
+                  type="datetime-local"
+                  value={scheduledFor}
+                  min={new Date(Date.now() + 25 * 60 * 1000).toISOString().slice(0, 16)}
+                  max={new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16)}
+                  onChange={e => setScheduledFor(e.target.value)}
+                  className="mt-2 w-full px-3.5 py-2 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-snakky-500"
+                />
+              )}
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-gray-900 block mb-1">
+                Delivery Instructions (Optional)
+              </label>
+              <input
+                type="text"
+                value={deliveryInstructions}
+                onChange={e => setDeliveryInstructions(e.target.value)}
+                placeholder="e.g. Leave package with guard / Ring bell and leave at door"
+                className="w-full px-3.5 py-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-snakky-500/20 focus:border-snakky-500"
+              />
+            </div>
           </div>
 
           {/* 3. Payment Method */}
@@ -541,18 +598,18 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                       if (!isDisabled) setPaymentMethod(pm.id);
                     }}
                     className={`p-3.5 rounded-2xl border transition-all ${isDisabled
-                        ? 'opacity-40 cursor-not-allowed border-gray-200 bg-gray-50'
-                        : isSelected
-                          ? 'border-snakky-500 bg-snakky-50/50 ring-1 ring-snakky-500 shadow-sm cursor-pointer'
-                          : 'border-gray-200 hover:border-gray-300 bg-white cursor-pointer'
+                      ? 'opacity-40 cursor-not-allowed border-gray-200 bg-gray-50'
+                      : isSelected
+                        ? 'border-snakky-500 bg-snakky-50/50 ring-1 ring-snakky-500 shadow-sm cursor-pointer'
+                        : 'border-gray-200 hover:border-gray-300 bg-white cursor-pointer'
                       }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isDisabled
-                          ? 'bg-gray-200 text-gray-400'
-                          : isSelected
-                            ? 'bg-snakky-500 text-white'
-                            : 'bg-gray-100 text-gray-600'
+                        ? 'bg-gray-200 text-gray-400'
+                        : isSelected
+                          ? 'bg-snakky-500 text-white'
+                          : 'bg-gray-100 text-gray-600'
                         }`}>
                         <Icon className="w-4 h-4" />
                       </div>
@@ -582,8 +639,8 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                       type="button"
                       onClick={() => setUpiPaymentType('gateway')}
                       className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${upiPaymentType === 'gateway'
-                          ? 'bg-purple-600 text-white shadow-sm'
-                          : 'text-gray-600 hover:text-gray-900'
+                        ? 'bg-purple-600 text-white shadow-sm'
+                        : 'text-gray-600 hover:text-gray-900'
                         }`}
                     >
                       âš¡ Instant Razorpay Gateway
@@ -594,8 +651,8 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                       type="button"
                       onClick={() => setUpiPaymentType('manual')}
                       className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${upiPaymentType === 'manual'
-                          ? 'bg-purple-600 text-white shadow-sm'
-                          : 'text-gray-600 hover:text-gray-900'
+                        ? 'bg-purple-600 text-white shadow-sm'
+                        : 'text-gray-600 hover:text-gray-900'
                         }`}
                     >
                       ðŸ“² Scan & Pay UPI / QR
@@ -669,7 +726,7 @@ export default function CheckoutModal({ isOpen, onClose, onOrderPlaced }) {
                       <div className="w-36 h-36 bg-white flex items-center justify-center rounded-xl overflow-hidden">
                         {platformSettings.upi_qr_image ? (
                           <img
-                            src={`${BACKEND_URL}${platformSettings.upi_qr_image}`}
+                            src={resolveAssetUrl(platformSettings.upi_qr_image)}
                             alt="Merchant UPI QR Code"
                             className="w-full h-full object-contain"
                           />

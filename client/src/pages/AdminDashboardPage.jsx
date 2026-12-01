@@ -1,16 +1,17 @@
 ﻿﻿import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
-import { BACKEND_URL } from '../services/config';
+import { resolveAssetUrl } from '../services/config';
 import { socket } from '../services/socket';
 import { getPaymentBadgeMeta } from '../utils/paymentHelpers';
-import { 
-  Shield, Users, Store, UtensilsCrossed, Layers, ShoppingBag, 
-  Bike, CreditCard, Tag, Globe, MessageSquare, Bell, 
-  FileBarChart, History, Settings, LogOut, Search, Plus, 
-  Trash2, Edit, Check, X, AlertTriangle, ArrowLeft, RefreshCw, 
-  Star, Download, TrendingUp, DollarSign, Clock, MapPin, 
-  Eye, CheckCircle2, ChevronRight, Filter, Phone, Mail, 
+import {
+  Shield, Users, Store, UtensilsCrossed, Layers, ShoppingBag,
+  Bike, CreditCard, Tag, Globe, MessageSquare, Bell,
+  FileBarChart, History, Settings, LogOut, Search, Plus,
+  Trash2, Edit, Check, X, AlertTriangle, ArrowLeft, RefreshCw,
+  Star, Download, TrendingUp, DollarSign, Clock, MapPin,
+  Eye, CheckCircle2, ChevronRight, Filter, Phone, Mail,
   ChevronDown, Sparkles, KeyRound, UserCheck, UserX, AlertCircle, Smartphone
+  ChevronDown, Sparkles, KeyRound, UserCheck, UserX, AlertCircle, Smartphone, Crown
 } from 'lucide-react';
 
 export default function AdminDashboardPage({ onLogout, onBackToStore }) {
@@ -39,6 +40,10 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
   const [notifications, setNotifications] = useState([]);
   const [activityLogs, setActivityLogs] = useState([]);
   const [settings, setSettings] = useState({});
+  const [membershipData, setMembershipData] = useState({ plans: [], subscriptions: [], stats: {} });
+  const [newPlanForm, setNewPlanForm] = useState({
+    code: '', name: '', description: '', price: 149, duration_days: 30, free_delivery_min_order: 99, extra_discount_percent: 10
+  });
 
   // Filter / Search States
   const [paymentSubTab, setPaymentSubTab] = useState('transactions'); // 'transactions' | 'manual_queue' | 'upi_control' | 'audit_logs'
@@ -131,6 +136,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
       const [
         met, ana, custs, rests, foods, cats, ords, partners,
         pays, revBreakdown, cps, bnrs, revs, cmps, notifs, logs, stts
+        pays, revBreakdown, cps, bnrs, revs, cmps, notifs, logs, stts, mems
       ] = await Promise.all([
         api.getAdminMetrics().catch(() => ({ metrics: {} })),
         api.getAdminAnalytics().catch(() => null),
@@ -149,6 +155,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
         api.getAdminNotifications().catch(() => []),
         api.getAdminActivityLogs().catch(() => []),
         api.getAdminSettings().catch(() => ({}))
+        api.getAdminSettings().catch(() => ({})),
+        api.getAdminMemberships().catch(() => ({ plans: [], subscriptions: [], stats: {} }))
       ]);
 
       setMetrics(met.metrics || {});
@@ -175,6 +183,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
       setNotifications(notifs);
       setActivityLogs(logs);
       setSettings(stts);
+      setMembershipData(mems || { plans: [], subscriptions: [], stats: {} });
 
       if (rests.length > 0 && cats.length > 0) {
         setNewFoodForm(prev => ({
@@ -639,6 +648,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
     { id: 'partners', label: 'Delivery Fleet', icon: Bike, badge: deliveryPartners.length },
     { id: 'payments', label: 'Payments & Revenue', icon: CreditCard, badge: payments.length },
     { id: 'coupons', label: 'Coupons & Offers', icon: Tag, badge: coupons.length },
+    { id: 'gold', label: 'Snakky Gold', icon: Crown, badge: membershipData?.stats?.activeSubscribers || 0 },
     { id: 'website', label: 'Website Management', icon: Globe, badge: banners.length },
     { id: 'reviews', label: 'Reviews & Complaints', icon: MessageSquare, badge: complaints.length },
     { id: 'notifications', label: 'Notifications', icon: Bell, badge: notifications.length },
@@ -652,9 +662,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
 
       {/* TOAST NOTIFICATION */}
       {toastMsg && (
-        <div className={`fixed top-6 right-6 z-50 px-5 py-3 rounded-2xl shadow-2xl border text-xs font-bold flex items-center gap-2.5 animate-in fade-in slide-in-from-top-4 duration-300 ${
-          toastType === 'error' ? 'bg-red-950 border-red-500/50 text-red-200' : 'bg-emerald-950 border-emerald-500/50 text-emerald-200'
-        }`}>
+        <div className={`fixed top-6 right-6 z-50 px-5 py-3 rounded-2xl shadow-2xl border text-xs font-bold flex items-center gap-2.5 animate-in fade-in slide-in-from-top-4 duration-300 ${toastType === 'error' ? 'bg-red-950 border-red-500/50 text-red-200' : 'bg-emerald-950 border-emerald-500/50 text-emerald-200'
+          }`}>
           {toastType === 'error' ? <AlertTriangle className="w-4 h-4 text-red-400" /> : <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
           <span>{toastMsg}</span>
         </div>
@@ -696,20 +705,18 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                 <button
                   key={item.id}
                   onClick={() => setActiveSection(item.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                    isActive
-                      ? 'bg-purple-600 text-white shadow-lg shadow-purple-600/30 font-extrabold'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-                  }`}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${isActive
+                    ? 'bg-purple-600 text-white shadow-lg shadow-purple-600/30 font-extrabold'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
                     <span>{item.label}</span>
                   </div>
                   {item.badge !== null && item.badge !== undefined && (
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                      isActive ? 'bg-purple-800 text-purple-200' : 'bg-slate-800 text-slate-400'
-                    }`}>
+                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${isActive ? 'bg-purple-800 text-purple-200' : 'bg-slate-800 text-slate-400'
+                      }`}>
                       {item.badge}
                     </span>
                   )}
@@ -805,7 +812,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
           {/* ========================================================================= */}
           {activeSection === 'overview' && (
             <div className="space-y-8 animate-in fade-in duration-300">
-              
+
               {/* TOP METRIC CARDS */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-sm">
@@ -875,7 +882,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
 
               {/* REVENUE CHARTS & STATUS BREAKDOWN */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                
+
                 {/* 7-Day Revenue Trajectory */}
                 <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-3xl p-6">
                   <div className="flex items-center justify-between mb-6">
@@ -981,9 +988,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           <td className="py-3">{o.restaurant_name}</td>
                           <td className="py-3 font-bold text-emerald-400">â‚¹{o.grand_total}</td>
                           <td className="py-3">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              o.payment_status === 'paid' ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-amber-950 text-amber-400 border border-amber-500/30'
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${o.payment_status === 'paid' ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-amber-950 text-amber-400 border border-amber-500/30'
+                              }`}>
                               {o.payment_status}
                             </span>
                           </td>
@@ -1067,9 +1073,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           <td className="py-3.5 px-4 font-black text-emerald-400">â‚¹{c.total_spent || 0}</td>
                           <td className="py-3.5 px-4 text-slate-400 text-[11px]">{new Date(c.created_at).toLocaleDateString()}</td>
                           <td className="py-3.5 px-4">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              c.status === 'blocked' ? 'bg-red-950 text-red-400 border border-red-500/30' : 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${c.status === 'blocked' ? 'bg-red-950 text-red-400 border border-red-500/30' : 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
+                              }`}>
                               {c.status || 'active'}
                             </span>
                           </td>
@@ -1082,9 +1087,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                             </button>
                             <button
                               onClick={() => handleToggleCustomerStatus(c.id, c.status)}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                                c.status === 'blocked' ? 'bg-emerald-950 text-emerald-300 hover:bg-emerald-900' : 'bg-red-950 text-red-300 hover:bg-red-900'
-                              }`}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-bold ${c.status === 'blocked' ? 'bg-emerald-950 text-emerald-300 hover:bg-emerald-900' : 'bg-red-950 text-red-300 hover:bg-red-900'
+                                }`}
                             >
                               {c.status === 'blocked' ? 'Unblock' : 'Block'}
                             </button>
@@ -1137,9 +1141,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                             <h4 className="font-black text-base text-white">{r.name}</h4>
                             <p className="text-[11px] text-slate-400 mt-0.5">{r.address}</p>
                           </div>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
-                            r.is_approved ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-red-950 text-red-400 border border-red-500/30'
-                          }`}>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${r.is_approved ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-red-950 text-red-400 border border-red-500/30'
+                            }`}>
                             {r.is_approved ? 'Active' : 'Suspended'}
                           </span>
                         </div>
@@ -1168,9 +1171,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                     <div className="p-4 border-t border-slate-800/80 bg-slate-900/60 flex items-center justify-between gap-2">
                       <button
                         onClick={() => handleToggleApproveRestaurant(r.id, r.is_approved)}
-                        className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-colors ${
-                          r.is_approved ? 'bg-amber-950/70 hover:bg-amber-900 text-amber-300' : 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300'
-                        }`}
+                        className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-colors ${r.is_approved ? 'bg-amber-950/70 hover:bg-amber-900 text-amber-300' : 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300'
+                          }`}
                       >
                         {r.is_approved ? 'Suspend Partner' : 'Approve Partner'}
                       </button>
@@ -1271,18 +1273,16 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           <td className="py-3 px-4 text-slate-400">{f.category_name}</td>
                           <td className="py-3 px-4 font-black text-emerald-400">â‚¹{f.price}</td>
                           <td className="py-3 px-4">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              f.is_veg ? 'bg-emerald-950 text-emerald-400' : 'bg-red-950 text-red-400'
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${f.is_veg ? 'bg-emerald-950 text-emerald-400' : 'bg-red-950 text-red-400'
+                              }`}>
                               {f.is_veg ? 'VEG' : 'NON-VEG'}
                             </span>
                           </td>
                           <td className="py-3 px-4">
                             <button
                               onClick={() => handleToggleFoodAvailable(f.id, f.is_available)}
-                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase transition-colors ${
-                                f.is_available ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'
-                              }`}
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase transition-colors ${f.is_available ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'
+                                }`}
                             >
                               {f.is_available ? 'Available' : 'Sold Out'}
                             </button>
@@ -1398,82 +1398,82 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                       .map(o => {
                         const payBadge = getPaymentBadgeMeta(o.payment_method, o.payment_status);
                         return (
-                        <tr key={o.id} className="hover:bg-slate-800/30">
-                          <td className="py-3.5 px-6 font-mono font-bold text-purple-300">#{o.order_number}</td>
-                          <td className="py-3.5 px-4">
-                            <span className="font-bold text-white block">{o.customer_name}</span>
-                            <span className="text-[10px] text-slate-400">{o.customer_phone || o.customer_email}</span>
-                          </td>
-                          <td className="py-3.5 px-4 font-semibold text-slate-200">{o.restaurant_name}</td>
-                          <td className="py-3.5 px-4 max-w-xs truncate text-[11px] text-slate-400">
-                            {o.items?.map(it => `${it.quantity}x ${it.name}`).join(', ') || 'Item snapshot'}
-                          </td>
-                          <td className="py-3.5 px-4 font-black text-emerald-400">â‚¹{o.grand_total}</td>
-                          <td className="py-3.5 px-4">
-                            <span className="text-[10px] font-bold text-slate-300 block mb-0.5">{o.payment_method}</span>
-                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${payBadge.darkClass}`}>
-                              {payBadge.label}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            {o.delivery_partner_name ? (
-                              <span className="text-indigo-400 font-bold">{o.delivery_partner_name}</span>
-                            ) : (
+                          <tr key={o.id} className="hover:bg-slate-800/30">
+                            <td className="py-3.5 px-6 font-mono font-bold text-purple-300">#{o.order_number}</td>
+                            <td className="py-3.5 px-4">
+                              <span className="font-bold text-white block">{o.customer_name}</span>
+                              <span className="text-[10px] text-slate-400">{o.customer_phone || o.customer_email}</span>
+                            </td>
+                            <td className="py-3.5 px-4 font-semibold text-slate-200">{o.restaurant_name}</td>
+                            <td className="py-3.5 px-4 max-w-xs truncate text-[11px] text-slate-400">
+                              {o.items?.map(it => `${it.quantity}x ${it.name}`).join(', ') || 'Item snapshot'}
+                            </td>
+                            <td className="py-3.5 px-4 font-black text-emerald-400">â‚¹{o.grand_total}</td>
+                            <td className="py-3.5 px-4">
+                              <span className="text-[10px] font-bold text-slate-300 block mb-0.5">{o.payment_method}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${payBadge.darkClass}`}>
+                                {payBadge.label}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              {o.delivery_partner_name ? (
+                                <span className="text-indigo-400 font-bold">{o.delivery_partner_name}</span>
+                              ) : (
+                                <select
+                                  onChange={(e) => handleAssignRider(o.id, e.target.value)}
+                                  defaultValue=""
+                                  className="bg-slate-800 border border-slate-700 rounded-lg text-[10px] px-2 py-1 text-slate-300 focus:outline-none"
+                                >
+                                  <option value="" disabled>Assign Rider</option>
+                                  {deliveryPartners.map(dp => (
+                                    <option key={dp.id} value={dp.id}>{dp.name} ({dp.vehicle_type})</option>
+                                  ))}
+                                </select>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-4">
                               <select
-                                onChange={(e) => handleAssignRider(o.id, e.target.value)}
-                                defaultValue=""
-                                className="bg-slate-800 border border-slate-700 rounded-lg text-[10px] px-2 py-1 text-slate-300 focus:outline-none"
+                                value={o.status}
+                                onChange={(e) => handleUpdateOrderStatus(o.id, e.target.value)}
+                                disabled={o.status === 'pending_payment'}
+                                className="bg-slate-800 border border-slate-700 rounded-lg text-[10px] font-bold px-2 py-1 text-purple-300 focus:outline-none uppercase disabled:opacity-60"
                               >
-                                <option value="" disabled>Assign Rider</option>
-                                {deliveryPartners.map(dp => (
-                                  <option key={dp.id} value={dp.id}>{dp.name} ({dp.vehicle_type})</option>
-                                ))}
+                                {o.status === 'pending_payment' && <option value="pending_payment">Pending Payment</option>}
+                                <option value="placed">Placed</option>
+                                <option value="accepted">Accepted</option>
+                                <option value="preparing">Preparing</option>
+                                <option value="ready_for_pickup">Ready for Pickup</option>
+                                <option value="delivery_partner_assigned">Rider Assigned</option>
+                                <option value="out_for_delivery">Out for Delivery</option>
+                                <option value="delivered">Delivered</option>
+                                <option value="cancelled">Cancelled</option>
                               </select>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <select
-                              value={o.status}
-                              onChange={(e) => handleUpdateOrderStatus(o.id, e.target.value)}
-                              disabled={o.status === 'pending_payment'}
-                              className="bg-slate-800 border border-slate-700 rounded-lg text-[10px] font-bold px-2 py-1 text-purple-300 focus:outline-none uppercase disabled:opacity-60"
-                            >
-                              {o.status === 'pending_payment' && <option value="pending_payment">Pending Payment</option>}
-                              <option value="placed">Placed</option>
-                              <option value="accepted">Accepted</option>
-                              <option value="preparing">Preparing</option>
-                              <option value="ready_for_pickup">Ready for Pickup</option>
-                              <option value="delivery_partner_assigned">Rider Assigned</option>
-                              <option value="out_for_delivery">Out for Delivery</option>
-                              <option value="delivered">Delivered</option>
-                              <option value="cancelled">Cancelled</option>
-                            </select>
-                          </td>
-                          <td className="py-3.5 px-6 text-right space-x-2">
-                            <button
-                              onClick={() => setSelectedOrderDetails(o)}
-                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-bold"
-                            >
-                              Inspect
-                            </button>
-                            {o.status !== 'cancelled' && (
+                            </td>
+                            <td className="py-3.5 px-6 text-right space-x-2">
                               <button
-                                onClick={() => handleCancelOrder(o.id)}
-                                className="px-2.5 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 text-red-300 text-xs font-bold"
+                                onClick={() => setSelectedOrderDetails(o)}
+                                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-bold"
                               >
-                                Cancel
+                                Inspect
                               </button>
-                            )}
-                            {o.payment_status === 'paid' && (
-                              <button
-                                onClick={() => handleRefundOrder(o.id)}
-                                className="px-2.5 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-900 text-amber-300 text-xs font-bold"
-                              >
-                                Refund
-                              </button>
-                            )}
-                          </td>
-                        </tr>
+                              {o.status !== 'cancelled' && (
+                                <button
+                                  onClick={() => handleCancelOrder(o.id)}
+                                  className="px-2.5 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 text-red-300 text-xs font-bold"
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                              {o.payment_status === 'paid' && (
+                                <button
+                                  onClick={() => handleRefundOrder(o.id)}
+                                  className="px-2.5 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-900 text-amber-300 text-xs font-bold"
+                                >
+                                  Refund
+                                </button>
+                              )}
+                            </td>
+                          </tr>
                         );
                       })}
                   </tbody>
@@ -1504,9 +1504,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                             <p className="text-xs text-slate-400">{dp.phone}</p>
                           </div>
                         </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          dp.is_online ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'
-                        }`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${dp.is_online ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'
+                          }`}>
                           {dp.is_online ? 'Online' : 'Offline'}
                         </span>
                       </div>
@@ -1541,9 +1540,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           showToast(`Rider set to ${!dp.is_online ? 'Online' : 'Offline'}`);
                           loadAllData();
                         }}
-                        className={`flex-1 py-2 rounded-xl text-xs font-bold ${
-                          dp.is_online ? 'bg-amber-950/60 text-amber-300' : 'bg-emerald-950/60 text-emerald-300'
-                        }`}
+                        className={`flex-1 py-2 rounded-xl text-xs font-bold ${dp.is_online ? 'bg-amber-950/60 text-amber-300' : 'bg-emerald-950/60 text-emerald-300'
+                          }`}
                       >
                         {dp.is_online ? 'Toggle Offline' : 'Set Online'}
                       </button>
@@ -1572,22 +1570,20 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                 <div className="flex flex-wrap items-center gap-1.5 bg-slate-900 border border-slate-800 p-1 rounded-2xl">
                   <button
                     onClick={() => setPaymentSubTab('transactions')}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      paymentSubTab === 'transactions'
-                        ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${paymentSubTab === 'transactions'
+                      ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                      : 'text-slate-400 hover:text-white'
+                      }`}
                   >
                     Transactions & GMV
                   </button>
 
                   <button
                     onClick={() => setPaymentSubTab('manual_queue')}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      paymentSubTab === 'manual_queue'
-                        ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
+                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${paymentSubTab === 'manual_queue'
+                      ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                      : 'text-slate-400 hover:text-white'
+                      }`}
                   >
                     <span>Manual UPI Submissions</span>
                     {paymentMetrics?.pending_manual_submissions > 0 && (
@@ -1599,11 +1595,10 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
 
                   <button
                     onClick={() => setPaymentSubTab('upi_control')}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      paymentSubTab === 'upi_control'
-                        ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
+                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${paymentSubTab === 'upi_control'
+                      ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                      : 'text-slate-400 hover:text-white'
+                      }`}
                   >
                     <Smartphone className="w-3.5 h-3.5" />
                     <span>UPI & Gateway Settings</span>
@@ -1611,11 +1606,10 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
 
                   <button
                     onClick={() => setPaymentSubTab('audit_logs')}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      paymentSubTab === 'audit_logs'
-                        ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
+                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${paymentSubTab === 'audit_logs'
+                      ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                      : 'text-slate-400 hover:text-white'
+                      }`}
                   >
                     <span>Audit Logs</span>
                   </button>
@@ -1774,45 +1768,45 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                               const gwOrdId = p.gateway_order_id || p.razorpay_order_id;
                               const gwPayId = p.gateway_payment_id || p.razorpay_payment_id;
                               return (
-                              <tr key={p.id} className="hover:bg-slate-800/30 transition-colors">
-                                <td className="py-3.5 px-6 font-mono text-[11px] text-slate-400">PAY#{p.id}</td>
-                                <td className="py-3.5 px-4 font-mono font-bold text-purple-300">{p.order_number}</td>
-                                <td className="py-3.5 px-4 font-bold text-white">{p.customer_name}</td>
-                                <td className="py-3.5 px-4 text-slate-300 font-mono text-[11px]">{p.customer_phone || 'â€”'}</td>
-                                <td className="py-3.5 px-4">
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-200">
-                                    {p.payment_method}
-                                  </span>
-                                </td>
-                                <td className="py-3.5 px-4 font-black text-emerald-400">â‚¹{p.amount}</td>
-                                <td className="py-3.5 px-4 font-mono text-[10px] text-slate-400 max-w-[130px] truncate" title={gwOrdId || 'N/A'}>
-                                  {gwOrdId || 'â€”'}
-                                </td>
-                                <td className="py-3.5 px-4 font-mono text-[10px] text-purple-300 max-w-[130px] truncate" title={gwPayId || 'N/A'}>
-                                  {gwPayId || 'â€”'}
-                                </td>
-                                <td className="py-3.5 px-4 text-[10px] font-mono text-slate-300">
-                                  {p.verification_status || (p.payment_method === 'COD' ? 'cod_pending' : 'pending')}
-                                  {p.signature_verified ? ' âœ“' : ''}
-                                </td>
-                                <td className="py-3.5 px-4">
-                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${badge.darkClass}`}>
-                                    {badge.label}
-                                  </span>
-                                </td>
-                                <td className="py-3.5 px-4 text-slate-400 text-[11px] whitespace-nowrap">
-                                  {new Date(p.created_at).toLocaleString()}
-                                </td>
-                                <td className="py-3.5 px-6 text-right">
-                                  <button
-                                    onClick={() => setSelectedTransaction(p)}
-                                    className="p-1.5 bg-slate-800 hover:bg-purple-600 text-slate-300 hover:text-white rounded-lg transition-colors"
-                                    title="View full payment details"
-                                  >
-                                    <Eye className="w-3.5 h-3.5" />
-                                  </button>
-                                </td>
-                              </tr>
+                                <tr key={p.id} className="hover:bg-slate-800/30 transition-colors">
+                                  <td className="py-3.5 px-6 font-mono text-[11px] text-slate-400">PAY#{p.id}</td>
+                                  <td className="py-3.5 px-4 font-mono font-bold text-purple-300">{p.order_number}</td>
+                                  <td className="py-3.5 px-4 font-bold text-white">{p.customer_name}</td>
+                                  <td className="py-3.5 px-4 text-slate-300 font-mono text-[11px]">{p.customer_phone || 'â€”'}</td>
+                                  <td className="py-3.5 px-4">
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-200">
+                                      {p.payment_method}
+                                    </span>
+                                  </td>
+                                  <td className="py-3.5 px-4 font-black text-emerald-400">â‚¹{p.amount}</td>
+                                  <td className="py-3.5 px-4 font-mono text-[10px] text-slate-400 max-w-[130px] truncate" title={gwOrdId || 'N/A'}>
+                                    {gwOrdId || 'â€”'}
+                                  </td>
+                                  <td className="py-3.5 px-4 font-mono text-[10px] text-purple-300 max-w-[130px] truncate" title={gwPayId || 'N/A'}>
+                                    {gwPayId || 'â€”'}
+                                  </td>
+                                  <td className="py-3.5 px-4 text-[10px] font-mono text-slate-300">
+                                    {p.verification_status || (p.payment_method === 'COD' ? 'cod_pending' : 'pending')}
+                                    {p.signature_verified ? ' âœ“' : ''}
+                                  </td>
+                                  <td className="py-3.5 px-4">
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${badge.darkClass}`}>
+                                      {badge.label}
+                                    </span>
+                                  </td>
+                                  <td className="py-3.5 px-4 text-slate-400 text-[11px] whitespace-nowrap">
+                                    {new Date(p.created_at).toLocaleString()}
+                                  </td>
+                                  <td className="py-3.5 px-6 text-right">
+                                    <button
+                                      onClick={() => setSelectedTransaction(p)}
+                                      className="p-1.5 bg-slate-800 hover:bg-purple-600 text-slate-300 hover:text-white rounded-lg transition-colors"
+                                      title="View full payment details"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                    </button>
+                                  </td>
+                                </tr>
                               );
                             })}
                         </tbody>
@@ -1852,13 +1846,12 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                             <div>
                               <div className="flex items-center gap-2">
                                 <span className="font-mono font-black text-purple-300 text-sm">#{sub.order_number}</span>
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                                  sub.status === 'approved'
-                                    ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/20'
-                                    : sub.status === 'rejected'
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${sub.status === 'approved'
+                                  ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/20'
+                                  : sub.status === 'rejected'
                                     ? 'bg-red-950 text-red-400 border border-red-500/20'
                                     : 'bg-amber-950 text-amber-300 border border-amber-500/30 animate-pulse'
-                                }`}>
+                                  }`}>
                                   {sub.status}
                                 </span>
                               </div>
@@ -1899,16 +1892,16 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                           {sub.screenshot_url && (
                             <div className="flex items-center gap-3 bg-slate-950/60 p-2.5 rounded-2xl border border-slate-800">
                               <img
-                                src={`${BACKEND_URL}${sub.screenshot_url}`}
+                                src={resolveAssetUrl(sub.screenshot_url)}
                                 alt="Payment Screenshot"
                                 className="w-16 h-16 object-cover rounded-xl border border-slate-700 cursor-pointer hover:opacity-80 transition-opacity"
-                                onClick={() => setSelectedScreenshotModal(`${BACKEND_URL}${sub.screenshot_url}`)}
+                                onClick={() => setSelectedScreenshotModal(resolveAssetUrl(sub.screenshot_url))}
                               />
                               <div className="flex-1">
                                 <span className="text-xs font-bold text-white block">Payment Screenshot Attached</span>
                                 <button
                                   type="button"
-                                  onClick={() => setSelectedScreenshotModal(`${BACKEND_URL}${sub.screenshot_url}`)}
+                                  onClick={() => setSelectedScreenshotModal(resolveAssetUrl(sub.screenshot_url))}
                                   className="text-[11px] text-purple-400 hover:text-purple-300 font-medium underline mt-0.5"
                                 >
                                   View full screenshot ðŸ”
@@ -1955,7 +1948,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
               {paymentSubTab === 'upi_control' && (
                 <div className="space-y-6 animate-in fade-in duration-200">
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    
+
                     {/* Left Form: UPI VPA & Merchant Name */}
                     <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6">
                       <div className="flex items-center justify-between pb-4 border-b border-slate-800">
@@ -1972,7 +1965,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                       </div>
 
                       <form onSubmit={handleSaveSettings} className="space-y-5">
-                        
+
                         {/* Primary UPI ID (VPA) */}
                         <div>
                           <label className="block text-xs font-bold text-slate-200 uppercase tracking-wider mb-2">
@@ -2086,7 +2079,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
 
                         {/* Toggles Grid */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                          
+
                           {/* Manual UPI Payments */}
                           <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
                             <div>
@@ -2099,9 +2092,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                                 ...settings,
                                 manual_upi_enabled: settings.manual_upi_enabled === 'false' ? 'true' : 'false'
                               })}
-                              className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${
-                                settings.manual_upi_enabled !== 'false' ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
-                              }`}
+                              className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${settings.manual_upi_enabled !== 'false' ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
+                                }`}
                             >
                               <div className="w-4 h-4 rounded-full bg-white shadow-md" />
                             </button>
@@ -2119,9 +2111,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                                 ...settings,
                                 razorpay_enabled: settings.razorpay_enabled === 'false' ? 'true' : 'false'
                               })}
-                              className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${
-                                settings.razorpay_enabled !== 'false' ? 'bg-purple-600 justify-end' : 'bg-slate-700 justify-start'
-                              }`}
+                              className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${settings.razorpay_enabled !== 'false' ? 'bg-purple-600 justify-end' : 'bg-slate-700 justify-start'
+                                }`}
                             >
                               <div className="w-4 h-4 rounded-full bg-white shadow-md" />
                             </button>
@@ -2139,9 +2130,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                                 ...settings,
                                 cod_enabled: settings.cod_enabled === 'false' ? 'true' : 'false'
                               })}
-                              className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${
-                                settings.cod_enabled !== 'false' ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
-                              }`}
+                              className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${settings.cod_enabled !== 'false' ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
+                                }`}
                             >
                               <div className="w-4 h-4 rounded-full bg-white shadow-md" />
                             </button>
@@ -2160,9 +2150,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                                 card_enabled: settings.card_enabled === 'false' ? 'true' : 'false',
                                 netbanking_enabled: settings.netbanking_enabled === 'false' ? 'true' : 'false'
                               })}
-                              className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${
-                                settings.card_enabled !== 'false' ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
-                              }`}
+                              className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${settings.card_enabled !== 'false' ? 'bg-emerald-600 justify-end' : 'bg-slate-700 justify-start'
+                                }`}
                             >
                               <div className="w-4 h-4 rounded-full bg-white shadow-md" />
                             </button>
@@ -2201,7 +2190,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                         <div className="mt-5 p-4 bg-white rounded-3xl shadow-xl inline-block border-4 border-purple-500/20">
                           {settings.upi_qr_image ? (
                             <img
-                              src={`${BACKEND_URL}${settings.upi_qr_image}`}
+                              src={resolveAssetUrl(settings.upi_qr_image)}
                               alt="Uploaded Merchant QR Code"
                               className="w-40 h-40 object-contain rounded-xl"
                             />
@@ -2325,9 +2314,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                         <span className="font-mono font-black text-lg text-purple-400 tracking-wider">
                           {cp.code}
                         </span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          cp.is_active ? 'bg-emerald-950 text-emerald-400' : 'bg-slate-800 text-slate-500'
-                        }`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${cp.is_active ? 'bg-emerald-950 text-emerald-400' : 'bg-slate-800 text-slate-500'
+                          }`}>
                           {cp.is_active ? 'Active' : 'Disabled'}
                         </span>
                       </div>
@@ -2416,7 +2404,7 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
           {/* ========================================================================= */}
           {activeSection === 'reviews' && (
             <div className="space-y-8 animate-in fade-in duration-300">
-              
+
               {/* Customer Complaints Section */}
               <div className="space-y-4">
                 <h3 className="text-lg font-black text-white">Customer Support & Dispute Tickets</h3>
@@ -2442,9 +2430,8 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                             <span className="text-[10px] text-slate-400">{cmp.message}</span>
                           </td>
                           <td className="py-3 px-4">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              cmp.status === 'resolved' ? 'bg-emerald-950 text-emerald-400' : 'bg-amber-950 text-amber-400'
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${cmp.status === 'resolved' ? 'bg-emerald-950 text-emerald-400' : 'bg-amber-950 text-amber-400'
+                              }`}>
                               {cmp.status}
                             </span>
                           </td>
@@ -2476,313 +2463,550 @@ export default function AdminDashboardPage({ onLogout, onBackToStore }) {
                   {reviews.length > 0 ? (
                     reviews.map(r => (
                       <div key={r.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col justify-between">
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-white text-xs">{r.user_name}</span>
-                            <div className="flex items-center gap-1 text-amber-400 text-xs font-bold">
-                              <Star className="w-3.5 h-3.5 fill-amber-400" />
-                              <span>{r.rating}/5</span>
+                        <div key={r.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-col justify-between gap-3">
+                          <div>
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-white text-xs">{r.user_name}</span>
+                              <div className="flex items-center gap-1 text-amber-400 text-xs font-bold">
+                                <Star className="w-3.5 h-3.5 fill-amber-400" />
+                                <span>{r.rating}/5</span>
+                              </div>
                             </div>
+                            <p className="text-xs text-slate-300 mt-2 italic">"{r.review_text}"</p>
+                            <span className="text-[10px] text-purple-400 mt-2 block font-semibold">{r.restaurant_name}</span>
+                            <div className="flex items-center justify-between mt-2">
+                              <span className="text-[10px] text-purple-400 font-semibold">{r.restaurant_name}</span>
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${r.is_approved === 0 ? 'bg-red-950 text-red-300' : 'bg-emerald-950 text-emerald-300'
+                                }`}>
+                                {r.is_approved === 0 ? 'Hidden' : 'Approved'}
+                              </span>
+                            </div>
+                            {Array.isArray(r.photos) && r.photos.length > 0 && (
+                              <div className="flex gap-1.5 mt-2">
+                                {r.photos.map((p, idx) => (
+                                  <img key={idx} src={resolveAssetUrl(p)} alt="Review" className="w-10 h-10 rounded-lg object-cover border border-slate-700" />
+                                ))}
+                              </div>
+                            )}
                           </div>
-                          <p className="text-xs text-slate-300 mt-2 italic">"{r.review_text}"</p>
-                          <span className="text-[10px] text-purple-400 mt-2 block font-semibold">{r.restaurant_name}</span>
+                          <button
+                            onClick={async () => {
+                              if (!confirm('Moderate and delete this review?')) return;
+                              await api.deleteAdminReview(r.id);
+                              showToast('Review removed from platform');
+                              setReviews(prev => prev.filter(x => x.id !== r.id));
+                            }}
+                            className="mt-4 text-right text-xs font-bold text-red-400 hover:text-red-300"
+                          >
+                            Delete Review
+                          </button>
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+                            <button
+                              onClick={async () => {
+                                const nextApproved = r.is_approved === 0;
+                                await api.moderateAdminReview(r.id, { is_approved: nextApproved });
+                                showToast(nextApproved ? 'Review approved & visible' : 'Review hidden from public page');
+                                setReviews(prev => prev.map(x => x.id === r.id ? { ...x, is_approved: nextApproved ? 1 : 0 } : x));
+                              }}
+                              className="text-xs font-bold text-amber-400 hover:text-amber-300"
+                            >
+                              {r.is_approved === 0 ? 'Approve Review' : 'Hide Review'}
+                            </button>
+                            <button
+                              onClick={async () => {
+                                if (!confirm('Moderate and delete this review?')) return;
+                                await api.deleteAdminReview(r.id);
+                                showToast('Review removed from platform');
+                                setReviews(prev => prev.filter(x => x.id !== r.id));
+                              }}
+                              className="text-xs font-bold text-red-400 hover:text-red-300"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
-                        <button
-                          onClick={async () => {
-                            if (!confirm('Moderate and delete this review?')) return;
-                            await api.deleteAdminReview(r.id);
-                            showToast('Review removed from platform');
-                            setReviews(prev => prev.filter(x => x.id !== r.id));
-                          }}
-                          className="mt-4 text-right text-xs font-bold text-red-400 hover:text-red-300"
-                        >
-                          Delete Review
-                        </button>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="col-span-3 bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center text-slate-500 text-xs">
-                      No moderated complaints or flagged reviews pending.
-                    </div>
+                        ))
+                        ) : (
+                        <div className="col-span-3 bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center text-slate-500 text-xs">
+                          No moderated complaints or flagged reviews pending.
+                        </div>
                   )}
-                </div>
+                      </div>
               </div>
 
-            </div>
+              </div>
           )}
 
-          {/* ========================================================================= */}
-          {/* SECTION 12: NOTIFICATIONS */}
-          {/* ========================================================================= */}
-          {activeSection === 'notifications' && (
-            <div className="space-y-6 animate-in fade-in duration-300">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-black text-white">Notification Broadcasts</h2>
-                  <p className="text-xs text-slate-400">Push live announcements and promo alerts to user inboxes</p>
-                </div>
-                <button
-                  onClick={() => setBroadcastModal(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white shadow-md shadow-purple-600/30"
-                >
-                  <Bell className="w-4 h-4" />
-                  <span>Send Broadcast Notification</span>
-                </button>
-              </div>
-
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                      <th className="py-3.5 px-6">Recipient</th>
-                      <th className="py-3.5 px-4">Title</th>
-                      <th className="py-3.5 px-4">Message</th>
-                      <th className="py-3.5 px-4">Type</th>
-                      <th className="py-3.5 px-6">Sent At</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60 font-medium text-slate-300">
-                    {notifications.map(n => (
-                      <tr key={n.id} className="hover:bg-slate-800/30">
-                        <td className="py-3.5 px-6 font-bold text-white">{n.recipient_name}</td>
-                        <td className="py-3.5 px-4 font-semibold text-purple-300">{n.title}</td>
-                        <td className="py-3.5 px-4 text-slate-400 max-w-sm truncate">{n.message}</td>
-                        <td className="py-3.5 px-4">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-800 text-slate-300">
-                            {n.type}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-6 text-slate-500 text-[11px]">{new Date(n.created_at).toLocaleString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* ========================================================================= */}
-          {/* SECTION 13: REPORTS & ANALYTICS DOWNLOAD */}
-          {/* ========================================================================= */}
-          {activeSection === 'reports' && (
-            <div className="space-y-6 animate-in fade-in duration-300">
-              <div>
-                <h2 className="text-xl font-black text-white">Reports & Financial Exports</h2>
-                <p className="text-xs text-slate-400">Export audited data snapshots directly from MySQL tables</p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {[
-                  { type: 'sales', title: 'Daily Sales & Orders', desc: 'Full order transactions, payment methods & items count' },
-                  { type: 'restaurants', title: 'Restaurant Commissions', desc: 'Volume, payouts & platform commission accrued per vendor' },
-                  { type: 'customers', title: 'Customer Lifetime Spend', desc: 'User order frequency, total spend & account standing' },
-                  { type: 'riders', title: 'Rider Fleet Performance', desc: 'Deliveries fulfilled, customer ratings & rider earnings' }
-                ].map(rpt => (
-                  <div key={rpt.type} className="bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between">
+              {/* ========================================================================= */}
+              {/* SECTION 16: SNAKKY GOLD MEMBERSHIP MANAGEMENT */}
+              {/* ========================================================================= */}
+              {activeSection === 'gold' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                      <FileBarChart className="w-8 h-8 text-purple-400 mb-3" />
-                      <h4 className="font-black text-white text-base">{rpt.title}</h4>
-                      <p className="text-xs text-slate-400 mt-1">{rpt.desc}</p>
+                      <h2 className="text-2xl font-black text-white flex items-center gap-2">
+                        <Crown className="w-6 h-6 text-amber-400" />
+                        <span>Snakky Gold Membership Suite</span>
+                      </h2>
+                      <p className="text-xs text-slate-400 mt-0.5">Manage Gold subscription plans, free-delivery thresholds, and active subscribers</p>
                     </div>
-
-                    <button
-                      onClick={() => handleDownloadReport(rpt.type)}
-                      className="mt-6 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white shadow-md shadow-purple-600/30 transition-colors"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>Download JSON / CSV</span>
-                    </button>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
 
-          {/* ========================================================================= */}
-          {/* SECTION 14: ACTIVITY AUDIT LOGS */}
-          {/* ========================================================================= */}
-          {activeSection === 'activity' && (
-            <div className="space-y-6 animate-in fade-in duration-300">
-              <div>
-                <h2 className="text-xl font-black text-white">Administrative Security Audit Trail</h2>
-                <p className="text-xs text-slate-400">Cryptographically immutable record of actions taken by Super Administrators</p>
-              </div>
-
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                      <th className="py-3.5 px-6">Timestamp</th>
-                      <th className="py-3.5 px-4">Admin Name</th>
-                      <th className="py-3.5 px-4">Action</th>
-                      <th className="py-3.5 px-4">Target</th>
-                      <th className="py-3.5 px-4">Audit Details</th>
-                      <th className="py-3.5 px-6">IP Address</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60 font-medium text-slate-300">
-                    {activityLogs.map(l => (
-                      <tr key={l.id} className="hover:bg-slate-800/30">
-                        <td className="py-3 px-6 text-slate-400 text-[11px] font-mono">{new Date(l.created_at).toLocaleString()}</td>
-                        <td className="py-3 px-4 font-bold text-purple-300">{l.admin_name}</td>
-                        <td className="py-3 px-4 font-mono font-bold text-white text-[11px]">{l.action}</td>
-                        <td className="py-3 px-4 text-slate-400 capitalize">{l.target_type} #{l.target_id}</td>
-                        <td className="py-3 px-4 text-slate-300">{l.details}</td>
-                        <td className="py-3 px-6 font-mono text-[10px] text-slate-500">{l.ip_address}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* ========================================================================= */}
-          {/* SECTION 15: PLATFORM SETTINGS */}
-          {/* ========================================================================= */}
-          {activeSection === 'settings' && (
-            <div className="max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-8 space-y-6 animate-in fade-in duration-300">
-              <div>
-                <h2 className="text-xl font-black text-white">Platform Settings & Operational Policy</h2>
-                <p className="text-xs text-slate-400">Manage platform fees, statutory GST, commissions and policies</p>
-              </div>
-
-              <form onSubmit={handleSaveSettings} className="space-y-5">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Delivery Fee (â‚¹)</label>
-                    <input
-                      type="number"
-                      value={settings.delivery_fee || 35}
-                      onChange={(e) => setSettings({ ...settings, delivery_fee: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase">Active Subscribers</span>
+                      <div className="text-2xl font-black text-amber-400 mt-1">{membershipData?.stats?.activeSubscribers || 0}</div>
+                    </div>
+                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase">Total Subscriptions</span>
+                      <div className="text-2xl font-black text-white mt-1">{membershipData?.stats?.totalSubscriptions || 0}</div>
+                    </div>
+                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase">Membership Revenue</span>
+                      <div className="text-2xl font-black text-emerald-400 mt-1">₹{membershipData?.stats?.membershipRevenue || 0}</div>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Platform Convenience Fee (â‚¹)</label>
-                    <input
-                      type="number"
-                      value={settings.platform_fee || 5}
-                      onChange={(e) => setSettings({ ...settings, platform_fee: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                    />
-                  </div>
-                </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Default Restaurant Commission (%)</label>
-                    <input
-                      type="number"
-                      value={settings.default_commission || 15}
-                      onChange={(e) => setSettings({ ...settings, default_commission: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">GST / Statutory Tax (%)</label>
-                    <input
-                      type="number"
-                      value={settings.gst_rate || 5}
-                      onChange={(e) => setSettings({ ...settings, gst_rate: e.target.value })}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                    />
-                  </div>
-                </div>
-
-                {/* UPI & Payment Settings in General Settings */}
-                <div className="pt-4 border-t border-slate-800 space-y-4">
-                  <h4 className="text-xs font-black text-purple-300 uppercase tracking-wider flex items-center gap-2">
-                    <Smartphone className="w-4 h-4" />
-                    <span>UPI & Online Gateway Controls</span>
-                  </h4>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Primary Platform UPI ID (VPA)</label>
+                  {/* Create New Gold Plan */}
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      try {
+                        await api.createAdminMembershipPlan(newPlanForm);
+                        showToast('Snakky Gold plan created');
+                        setNewPlanForm({ code: '', name: '', description: '', price: 149, duration_days: 30, free_delivery_min_order: 99, extra_discount_percent: 10 });
+                        loadAllData();
+                      } catch (err) {
+                        showToast(err.message, 'error');
+                      }
+                    }}
+                    className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4"
+                  >
+                    <h3 className="text-sm font-black text-white">Add New Gold Plan</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                       <input
                         type="text"
-                        value={settings.upi_id || '8123670980-2@ibl'}
-                        onChange={(e) => setSettings({ ...settings, upi_id: e.target.value.trim() })}
-                        className="w-full bg-slate-950 border border-slate-700 font-mono text-purple-300 font-bold rounded-xl px-4 py-2.5 text-xs"
+                        required
+                        placeholder="Code (e.g. GOLD_VIP)"
+                        value={newPlanForm.code}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, code: e.target.value })}
+                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        required
+                        placeholder="Plan Name"
+                        value={newPlanForm.name}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, name: e.target.value })}
+                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                      />
+                      <input
+                        type="number"
+                        required
+                        placeholder="Price (₹)"
+                        value={newPlanForm.price}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, price: parseFloat(e.target.value) })}
+                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                      />
+                      <input
+                        type="number"
+                        required
+                        placeholder="Duration (days)"
+                        value={newPlanForm.duration_days}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, duration_days: parseInt(e.target.value, 10) })}
+                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Payee / Merchant Name</label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <input
-                        type="text"
-                        value={settings.upi_merchant_name || 'SNAKKY TECHNOLOGIES PVT LTD'}
-                        onChange={(e) => setSettings({ ...settings, upi_merchant_name: e.target.value })}
+                        type="number"
+                        placeholder="Free Delivery Min Order (₹)"
+                        value={newPlanForm.free_delivery_min_order}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, free_delivery_min_order: parseFloat(e.target.value) })}
+                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                      />
+                      <input
+                        type="number"
+                        placeholder="Extra Gold Discount (%)"
+                        value={newPlanForm.extra_discount_percent}
+                        onChange={(e) => setNewPlanForm({ ...newPlanForm, extra_discount_percent: parseInt(e.target.value, 10) })}
+                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs"
+                      >
+                        + Create Gold Plan
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Plans List */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {(membershipData.plans || []).map((plan) => (
+                      <div key={plan.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-mono text-amber-400 font-bold">{plan.code}</span>
+                          <button
+                            onClick={async () => {
+                              await api.updateAdminMembershipPlan(plan.id, { is_active: !plan.is_active });
+                              showToast('Plan visibility updated');
+                              loadAllData();
+                            }}
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${plan.is_active ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                              }`}
+                          >
+                            {plan.is_active ? 'Active' : 'Disabled'}
+                          </button>
+                        </div>
+                        <h4 className="font-bold text-white text-sm">{plan.name}</h4>
+                        <div className="text-xl font-black text-amber-400">₹{plan.price} / {plan.duration_days}d</div>
+                        <p className="text-[11px] text-slate-400">
+                          Free delivery above ₹{plan.free_delivery_min_order} • {plan.extra_discount_percent}% extra off
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Subscribers Table */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                        <tr>
+                          <th className="py-3 px-4">Subscriber</th>
+                          <th className="py-3 px-4">Plan</th>
+                          <th className="py-3 px-4">Paid</th>
+                          <th className="py-3 px-4">Expires</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800">
+                        {(membershipData.subscriptions || []).length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-8 text-center text-slate-500">No Gold subscriptions recorded yet.</td>
+                          </tr>
+                        ) : (
+                          membershipData.subscriptions.map((sub) => (
+                            <tr key={sub.id} className="hover:bg-slate-800/30">
+                              <td className="py-3 px-4">
+                                <div className="font-bold text-white">{sub.user_name}</div>
+                                <div className="text-[10px] text-slate-400">{sub.user_email}</div>
+                              </td>
+                              <td className="py-3 px-4 font-semibold text-amber-300">{sub.plan_name}</td>
+                              <td className="py-3 px-4 font-bold">₹{sub.amount_paid}</td>
+                              <td className="py-3 px-4 text-slate-400">
+                                {sub.expires_at ? new Date(sub.expires_at).toLocaleDateString() : '-'}
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${sub.status === 'active' ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                                  }`}>
+                                  {sub.status}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right space-x-2">
+                                <button
+                                  onClick={async () => {
+                                    await api.updateAdminUserMembership(sub.id, { extend_days: 30 });
+                                    showToast('Extended membership by 30 days');
+                                    loadAllData();
+                                  }}
+                                  className="text-amber-400 hover:text-amber-300 font-bold"
+                                >
+                                  +30d
+                                </button>
+                                <button
+                                  onClick={async () => {
+                                    await api.updateAdminUserMembership(sub.id, { status: sub.status === 'active' ? 'cancelled' : 'active' });
+                                    showToast('Membership status updated');
+                                    loadAllData();
+                                  }}
+                                  className="text-red-400 hover:text-red-300 font-bold"
+                                >
+                                  {sub.status === 'active' ? 'Revoke' : 'Activate'}
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* ========================================================================= */}
+              {/* SECTION 12: NOTIFICATIONS */}
+              {/* ========================================================================= */}
+              {activeSection === 'notifications' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h2 className="text-xl font-black text-white">Notification Broadcasts</h2>
+                      <p className="text-xs text-slate-400">Push live announcements and promo alerts to user inboxes</p>
+                    </div>
+                    <button
+                      onClick={() => setBroadcastModal(true)}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white shadow-md shadow-purple-600/30"
+                    >
+                      <Bell className="w-4 h-4" />
+                      <span>Send Broadcast Notification</span>
+                    </button>
+                  </div>
+
+                  <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                          <th className="py-3.5 px-6">Recipient</th>
+                          <th className="py-3.5 px-4">Title</th>
+                          <th className="py-3.5 px-4">Message</th>
+                          <th className="py-3.5 px-4">Type</th>
+                          <th className="py-3.5 px-6">Sent At</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60 font-medium text-slate-300">
+                        {notifications.map(n => (
+                          <tr key={n.id} className="hover:bg-slate-800/30">
+                            <td className="py-3.5 px-6 font-bold text-white">{n.recipient_name}</td>
+                            <td className="py-3.5 px-4 font-semibold text-purple-300">{n.title}</td>
+                            <td className="py-3.5 px-4 text-slate-400 max-w-sm truncate">{n.message}</td>
+                            <td className="py-3.5 px-4">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-800 text-slate-300">
+                                {n.type}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-6 text-slate-500 text-[11px]">{new Date(n.created_at).toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* ========================================================================= */}
+              {/* SECTION 13: REPORTS & ANALYTICS DOWNLOAD */}
+              {/* ========================================================================= */}
+              {activeSection === 'reports' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                  <div>
+                    <h2 className="text-xl font-black text-white">Reports & Financial Exports</h2>
+                    <p className="text-xs text-slate-400">Export audited data snapshots directly from MySQL tables</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    {[
+                      { type: 'sales', title: 'Daily Sales & Orders', desc: 'Full order transactions, payment methods & items count' },
+                      { type: 'restaurants', title: 'Restaurant Commissions', desc: 'Volume, payouts & platform commission accrued per vendor' },
+                      { type: 'customers', title: 'Customer Lifetime Spend', desc: 'User order frequency, total spend & account standing' },
+                      { type: 'riders', title: 'Rider Fleet Performance', desc: 'Deliveries fulfilled, customer ratings & rider earnings' }
+                    ].map(rpt => (
+                      <div key={rpt.type} className="bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between">
+                        <div>
+                          <FileBarChart className="w-8 h-8 text-purple-400 mb-3" />
+                          <h4 className="font-black text-white text-base">{rpt.title}</h4>
+                          <p className="text-xs text-slate-400 mt-1">{rpt.desc}</p>
+                        </div>
+
+                        <button
+                          onClick={() => handleDownloadReport(rpt.type)}
+                          className="mt-6 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white shadow-md shadow-purple-600/30 transition-colors"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>Download JSON / CSV</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ========================================================================= */}
+              {/* SECTION 14: ACTIVITY AUDIT LOGS */}
+              {/* ========================================================================= */}
+              {activeSection === 'activity' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                  <div>
+                    <h2 className="text-xl font-black text-white">Administrative Security Audit Trail</h2>
+                    <p className="text-xs text-slate-400">Cryptographically immutable record of actions taken by Super Administrators</p>
+                  </div>
+
+                  <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-sm">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                          <th className="py-3.5 px-6">Timestamp</th>
+                          <th className="py-3.5 px-4">Admin Name</th>
+                          <th className="py-3.5 px-4">Action</th>
+                          <th className="py-3.5 px-4">Target</th>
+                          <th className="py-3.5 px-4">Audit Details</th>
+                          <th className="py-3.5 px-6">IP Address</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60 font-medium text-slate-300">
+                        {activityLogs.map(l => (
+                          <tr key={l.id} className="hover:bg-slate-800/30">
+                            <td className="py-3 px-6 text-slate-400 text-[11px] font-mono">{new Date(l.created_at).toLocaleString()}</td>
+                            <td className="py-3 px-4 font-bold text-purple-300">{l.admin_name}</td>
+                            <td className="py-3 px-4 font-mono font-bold text-white text-[11px]">{l.action}</td>
+                            <td className="py-3 px-4 text-slate-400 capitalize">{l.target_type} #{l.target_id}</td>
+                            <td className="py-3 px-4 text-slate-300">{l.details}</td>
+                            <td className="py-3 px-6 font-mono text-[10px] text-slate-500">{l.ip_address}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* ========================================================================= */}
+              {/* SECTION 15: PLATFORM SETTINGS */}
+              {/* ========================================================================= */}
+              {activeSection === 'settings' && (
+                <div className="max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-8 space-y-6 animate-in fade-in duration-300">
+                  <div>
+                    <h2 className="text-xl font-black text-white">Platform Settings & Operational Policy</h2>
+                    <p className="text-xs text-slate-400">Manage platform fees, statutory GST, commissions and policies</p>
+                  </div>
+
+                  <form onSubmit={handleSaveSettings} className="space-y-5">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Delivery Fee (â‚¹)</label>
+                        <input
+                          type="number"
+                          value={settings.delivery_fee || 35}
+                          onChange={(e) => setSettings({ ...settings, delivery_fee: e.target.value })}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Platform Convenience Fee (â‚¹)</label>
+                        <input
+                          type="number"
+                          value={settings.platform_fee || 5}
+                          onChange={(e) => setSettings({ ...settings, platform_fee: e.target.value })}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Default Restaurant Commission (%)</label>
+                        <input
+                          type="number"
+                          value={settings.default_commission || 15}
+                          onChange={(e) => setSettings({ ...settings, default_commission: e.target.value })}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">GST / Statutory Tax (%)</label>
+                        <input
+                          type="number"
+                          value={settings.gst_rate || 5}
+                          onChange={(e) => setSettings({ ...settings, gst_rate: e.target.value })}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                        />
+                      </div>
+                    </div>
+
+                    {/* UPI & Payment Settings in General Settings */}
+                    <div className="pt-4 border-t border-slate-800 space-y-4">
+                      <h4 className="text-xs font-black text-purple-300 uppercase tracking-wider flex items-center gap-2">
+                        <Smartphone className="w-4 h-4" />
+                        <span>UPI & Online Gateway Controls</span>
+                      </h4>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Primary Platform UPI ID (VPA)</label>
+                          <input
+                            type="text"
+                            value={settings.upi_id || '8123670980-2@ibl'}
+                            onChange={(e) => setSettings({ ...settings, upi_id: e.target.value.trim() })}
+                            className="w-full bg-slate-950 border border-slate-700 font-mono text-purple-300 font-bold rounded-xl px-4 py-2.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Payee / Merchant Name</label>
+                          <input
+                            type="text"
+                            value={settings.upi_merchant_name || 'SNAKKY TECHNOLOGIES PVT LTD'}
+                            onChange={(e) => setSettings({ ...settings, upi_merchant_name: e.target.value })}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-3">
+                        <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={settings.upi_enabled !== 'false'}
+                            onChange={(e) => setSettings({ ...settings, upi_enabled: e.target.checked ? 'true' : 'false' })}
+                            className="rounded text-purple-600"
+                          />
+                          <span className="text-xs font-bold text-slate-200">UPI Active</span>
+                        </label>
+
+                        <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={settings.upi_qr_enabled !== 'false'}
+                            onChange={(e) => setSettings({ ...settings, upi_qr_enabled: e.target.checked ? 'true' : 'false' })}
+                            className="rounded text-purple-600"
+                          />
+                          <span className="text-xs font-bold text-slate-200">Checkout QR</span>
+                        </label>
+
+                        <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={settings.cod_enabled !== 'false'}
+                            onChange={(e) => setSettings({ ...settings, cod_enabled: e.target.checked ? 'true' : 'false' })}
+                            className="rounded text-purple-600"
+                          />
+                          <span className="text-xs font-bold text-slate-200">COD Active</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="pt-2">
+                      <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Customer Support Email</label>
+                      <input
+                        type="email"
+                        value={settings.support_email || 'support@snakky.com'}
+                        onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
                       />
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-3 gap-3">
-                    <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={settings.upi_enabled !== 'false'}
-                        onChange={(e) => setSettings({ ...settings, upi_enabled: e.target.checked ? 'true' : 'false' })}
-                        className="rounded text-purple-600"
+                    <div>
+                      <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Order Cancellation Policy Notice</label>
+                      <textarea
+                        rows={2}
+                        value={settings.cancellation_policy || 'Orders can be cancelled free of charge within 60 seconds of restaurant acceptance.'}
+                        onChange={(e) => setSettings({ ...settings, cancellation_policy: e.target.value })}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
                       />
-                      <span className="text-xs font-bold text-slate-200">UPI Active</span>
-                    </label>
+                    </div>
 
-                    <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={settings.upi_qr_enabled !== 'false'}
-                        onChange={(e) => setSettings({ ...settings, upi_qr_enabled: e.target.checked ? 'true' : 'false' })}
-                        className="rounded text-purple-600"
-                      />
-                      <span className="text-xs font-bold text-slate-200">Checkout QR</span>
-                    </label>
-
-                    <label className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={settings.cod_enabled !== 'false'}
-                        onChange={(e) => setSettings({ ...settings, cod_enabled: e.target.checked ? 'true' : 'false' })}
-                        className="rounded text-purple-600"
-                      />
-                      <span className="text-xs font-bold text-slate-200">COD Active</span>
-                    </label>
-                  </div>
+                    <button
+                      type="submit"
+                      disabled={actionLoading}
+                      className="py-3 px-6 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold text-xs text-white shadow-lg shadow-purple-600/30 transition-all"
+                    >
+                      Save Platform Settings
+                    </button>
+                  </form>
                 </div>
+              )}
 
-                <div className="pt-2">
-                  <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Customer Support Email</label>
-                  <input
-                    type="email"
-                    value={settings.support_email || 'support@snakky.com'}
-                    onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase">Order Cancellation Policy Notice</label>
-                  <textarea
-                    rows={2}
-                    value={settings.cancellation_policy || 'Orders can be cancelled free of charge within 60 seconds of restaurant acceptance.'}
-                    onChange={(e) => setSettings({ ...settings, cancellation_policy: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="py-3 px-6 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold text-xs text-white shadow-lg shadow-purple-600/30 transition-all"
-                >
-                  Save Platform Settings
-                </button>
-              </form>
-            </div>
-          )}
-
-        </main>
+            </main>
       </div>
 
       {/* ----------------------------------------------------------------- */}

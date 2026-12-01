@@ -1,12 +1,122 @@
 /**
  * Shared cart-to-order calculation and ACID persistence helpers.
- * Ensures server-side price authority across COD, Razorpay, and Manual UPI flows.
+ * Ensures server-side price authority across COD, Razorpay, Manual UPI, and Snakky Gold flows.
  */
+const { getActiveMembership } = require('../controllers/membershipController');
 
 function generateOrderNumber() {
   const dateStr = new Date().toISOString().slice(0, 7).replace('-', '');
   const rand = Math.floor(1000 + Math.random() * 9000);
   return `SNK-${dateStr}-${rand}`;
+}
+
+function parseAndValidateScheduledFor(scheduledFor) {
+  if (!scheduledFor) return null;
+  const parsed = new Date(scheduledFor);
+  if (Number.isNaN(parsed.getTime())) {
+    const err = new Error('Invalid scheduled delivery date/time.');
+    err.status = 400;
+    throw err;
+  }
+  const now = Date.now();
+  const minTime = now + 20 * 60 * 1000; // at least 20 mins ahead
+  const maxTime = now + 7 * 24 * 60 * 60 * 1000; // within 7 days
+  if (parsed.getTime() < minTime) {
+    const err = new Error('Scheduled delivery time must be at least 20 minutes from now.');
+    err.status = 400;
+    throw err;
+  }
+  if (parsed.getTime() > maxTime) {
+    const err = new Error('Scheduled delivery cannot be more than 7 days in advance.');
+    err.status = 400;
+    throw err;
+  }
+  return parsed.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/**
+ * Shared backend pricing authority: computes delivery fee, GST, platform fee,
+ * Snakky Gold membership benefits, coupon discounts, and grand total purely from DB.
+ */
+async function computeTotalsFromDb(connectionOrPool, { userId, subtotal, couponCode = null }) {
+  const cleanSubtotal = parseFloat(Number(subtotal || 0).toFixed(2));
+  const activeMembership = userId ? await getActiveMembership(connectionOrPool, userId) : null;
+  const isGoldMember = Boolean(activeMembership);
+
+  const standardDeliveryFee = cleanSubtotal > 0 ? (cleanSubtotal > 499 ? 0 : 35) : 0;
+  let deliveryFee = standardDeliveryFee;
+  let deliverySaved = 0;
+
+  if (cleanSubtotal > 0 && activeMembership) {
+    const minFreeOrder = Number(activeMembership.freeDeliveryMinOrder || 0);
+    if (cleanSubtotal >= minFreeOrder) {
+      deliverySaved = standardDeliveryFee;
+      deliveryFee = 0;
+    }
+  }
+
+  const platformFee = cleanSubtotal > 0 ? 5 : 0;
+  const tax = cleanSubtotal > 0 ? parseFloat((cleanSubtotal * 0.05).toFixed(2)) : 0;
+
+  // Automatic Gold member discount
+  let goldDiscount = 0;
+  if (cleanSubtotal > 0 && activeMembership && activeMembership.extraDiscountPercent > 0) {
+    goldDiscount = Math.min(
+      parseFloat(((cleanSubtotal * activeMembership.extraDiscountPercent) / 100).toFixed(2)),
+      150
+    );
+  }
+
+  let couponDiscount = 0;
+  let validCouponCode = null;
+
+  if (couponCode && cleanSubtotal > 0) {
+    const [coupons] = await connectionOrPool.query(
+      'SELECT * FROM coupons WHERE UPPER(code) = UPPER(?) AND is_active = TRUE',
+      [String(couponCode).trim()]
+    );
+    if (coupons.length > 0) {
+      const c = coupons[0];
+      const isGoldOnlyCoupon = String(c.code).toUpperCase().startsWith('GOLD');
+      const eligibleForCoupon = !isGoldOnlyCoupon || isGoldMember;
+      if (eligibleForCoupon && cleanSubtotal >= parseFloat(c.min_order_value)) {
+        validCouponCode = c.code;
+        if (c.discount_type === 'PERCENTAGE') {
+          couponDiscount = Math.min(
+            (cleanSubtotal * parseFloat(c.discount_value)) / 100,
+            parseFloat(c.max_discount)
+          );
+        } else {
+          couponDiscount = Math.min(
+            parseFloat(c.discount_value),
+            parseFloat(c.max_discount)
+          );
+        }
+      }
+    }
+  }
+
+  const totalDiscount = parseFloat((couponDiscount + goldDiscount).toFixed(2));
+  const grandTotal = Math.max(
+    0,
+    parseFloat((cleanSubtotal + deliveryFee + tax + platformFee - totalDiscount).toFixed(2))
+  );
+
+  return {
+    subtotal: cleanSubtotal,
+    delivery_fee: deliveryFee,
+    tax,
+    platform_fee: platformFee,
+    coupon_discount: parseFloat(couponDiscount.toFixed(2)),
+    gold_discount: goldDiscount,
+    delivery_saved: deliverySaved,
+    gold_savings: parseFloat((goldDiscount + deliverySaved).toFixed(2)),
+    discount: totalDiscount,
+    coupon_code: validCouponCode,
+    is_gold_member: isGoldMember,
+    active_membership: activeMembership,
+    grand_total: grandTotal
+  };
 }
 
 /**
@@ -19,8 +129,11 @@ async function createOrderFromCart(connection, {
   deliveryInstructions = '',
   paymentMethod = 'COD',
   initialStatus = 'placed',
-  initialPaymentStatus = 'pending'
+  initialPaymentStatus = 'pending',
+  scheduledFor = null
 }) {
+  const scheduledMysqlDatetime = parseAndValidateScheduledFor(scheduledFor);
+
   const [carts] = await connection.query('SELECT * FROM carts WHERE user_id = ? FOR UPDATE', [userId]);
   if (carts.length === 0 || !carts[0].restaurant_id) {
     const err = new Error('Your cart is empty.');
@@ -81,37 +194,24 @@ async function createOrderFromCart(connection, {
     };
   });
 
-  const deliveryFee = subtotal > 499 ? 0 : 35;
-  const platformFee = 5;
-  const tax = parseFloat((subtotal * 0.05).toFixed(2));
+  const totals = await computeTotalsFromDb(connection, {
+    userId,
+    subtotal,
+    couponCode: cart.coupon_code
+  });
 
-  let discount = 0;
-  let validCouponCode = null;
-  if (cart.coupon_code) {
-    const [coupons] = await connection.query('SELECT * FROM coupons WHERE code = ? AND is_active = TRUE', [cart.coupon_code]);
-    if (coupons.length > 0) {
-      const c = coupons[0];
-      if (subtotal >= parseFloat(c.min_order_value)) {
-        validCouponCode = c.code;
-        if (c.discount_type === 'PERCENTAGE') {
-          discount = Math.min((subtotal * parseFloat(c.discount_value)) / 100, parseFloat(c.max_discount));
-        } else {
-          discount = Math.min(parseFloat(c.discount_value), parseFloat(c.max_discount));
-        }
-      }
-    }
-  }
-
-  const grandTotal = Math.max(0, parseFloat((subtotal + deliveryFee + tax + platformFee - discount).toFixed(2)));
   const orderNumber = generateOrderNumber();
+  const etaLabel = scheduledMysqlDatetime
+    ? `Scheduled: ${new Date(scheduledFor).toLocaleString()}`
+    : '30-40 mins';
 
   const [orderInsert] = await connection.query(`
     INSERT INTO orders (
       order_number, user_id, restaurant_id, address_id, delivery_address,
       status, delivery_instructions, payment_method, payment_status,
       subtotal, delivery_fee, tax, platform_fee, discount, coupon_code,
-      grand_total, estimated_delivery_time
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '30-40 mins')
+      grand_total, estimated_delivery_time, scheduled_for, is_scheduled
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, [
     orderNumber,
     userId,
@@ -122,13 +222,16 @@ async function createOrderFromCart(connection, {
     deliveryInstructions,
     paymentMethod,
     initialPaymentStatus,
-    parseFloat(subtotal.toFixed(2)),
-    deliveryFee,
-    tax,
-    platformFee,
-    parseFloat(discount.toFixed(2)),
-    validCouponCode,
-    grandTotal
+    totals.subtotal,
+    totals.delivery_fee,
+    totals.tax,
+    totals.platform_fee,
+    totals.discount,
+    totals.coupon_code,
+    totals.grand_total,
+    etaLabel,
+    scheduledMysqlDatetime,
+    scheduledMysqlDatetime ? 1 : 0
   ]);
 
   const orderId = orderInsert.insertId;
@@ -146,15 +249,22 @@ async function createOrderFromCart(connection, {
       item.customizations,
       item.item_total
     ]);
+
+    await connection.query(
+      'UPDATE food_items SET total_orders = COALESCE(total_orders, 0) + ? WHERE id = ?',
+      [item.quantity, item.food_item_id]
+    );
   }
 
   return {
     orderId,
     orderNumber,
-    grandTotal,
+    grandTotal: totals.grand_total,
     restaurantId: cart.restaurant_id,
-    couponCode: validCouponCode,
-    cartId: cart.id
+    couponCode: totals.coupon_code,
+    cartId: cart.id,
+    isScheduled: Boolean(scheduledMysqlDatetime),
+    scheduledFor: scheduledMysqlDatetime
   };
 }
 
@@ -176,6 +286,7 @@ async function clearUserCart(connection, userId, couponCode = null) {
 
 module.exports = {
   generateOrderNumber,
+  computeTotalsFromDb,
   createOrderFromCart,
   clearUserCart
 };

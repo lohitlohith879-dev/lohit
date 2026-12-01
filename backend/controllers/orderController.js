@@ -1,5 +1,7 @@
 const { pool } = require('../config/db');
 const { createOrderFromCart, clearUserCart } = require('../utils/orderHelpers');
+const { uploadImage } = require('../middleware/uploadMiddleware');
+const { notifyUser } = require('../utils/notificationHelper');
 const paymentController = require('./paymentController');
 
 /**
@@ -9,7 +11,13 @@ const paymentController = require('./paymentController');
 exports.createOrder = async (req, res) => {
   const connection = await pool.getConnection();
   try {
-    const { addressId, deliveryInstructions = '', paymentMethod = 'COD' } = req.body;
+    const {
+      addressId,
+      deliveryInstructions = '',
+      paymentMethod = 'COD',
+      scheduledFor,
+      scheduled_for
+    } = req.body;
     const normalizedMethod = String(paymentMethod || '').toUpperCase();
 
     if (normalizedMethod !== 'COD') {
@@ -28,7 +36,8 @@ exports.createOrder = async (req, res) => {
       deliveryInstructions,
       paymentMethod: 'COD',
       initialStatus: 'placed',
-      initialPaymentStatus: 'pending'
+      initialPaymentStatus: 'pending',
+      scheduledFor: scheduledFor || scheduled_for || null
     });
 
     await connection.query(`
@@ -59,6 +68,14 @@ exports.createOrder = async (req, res) => {
         restaurant: restRows[0]
       });
     }
+
+    await notifyUser(req, {
+      userId: req.user.id,
+      title: created.isScheduled ? 'Scheduled Order Confirmed! ⏰' : 'Order Placed Successfully! 🍽️',
+      message: `Your COD order #${createdOrder.order_number} from ${restRows[0]?.name || 'kitchen'} (₹${createdOrder.grand_total}) is confirmed.`,
+      type: 'order',
+      link: `/track/${createdOrder.order_number}`
+    });
 
     return res.status(201).json({
       success: true,
@@ -231,6 +248,14 @@ exports.cancelOrder = async (req, res) => {
       req.io.to('admin_room').emit('admin:order_cancelled', { orderId: order.order_number });
     }
 
+    await notifyUser(req, {
+      userId: order.user_id,
+      title: 'Order Cancelled',
+      message: `Order #${order.order_number} was cancelled.${order.payment_status === 'paid' ? ' Refund initiated.' : ''}`,
+      type: 'order',
+      link: `/track/${order.order_number}`
+    });
+
     return res.json({
       success: true,
       message: 'Order cancelled successfully.',
@@ -243,12 +268,104 @@ exports.cancelOrder = async (req, res) => {
 };
 
 /**
- * Submit Review for Completed Order
+ * Reorder Items from a Past Order into Active Cart
+ */
+exports.reorder = async (req, res) => {
+  const connection = await pool.getConnection();
+  try {
+    const { id } = req.params;
+    const isNumeric = /^\d+$/.test(id);
+
+    const [orders] = await connection.query(
+      `SELECT * FROM orders WHERE ${isNumeric ? 'id = ?' : 'order_number = ?'} AND user_id = ?`,
+      [id, req.user.id]
+    );
+    if (orders.length === 0) {
+      connection.release();
+      return res.status(404).json({ success: false, error: 'Order not found.' });
+    }
+    const order = orders[0];
+
+    const [orderItems] = await connection.query(
+      `SELECT oi.*, fi.is_available, fi.restaurant_id as current_rest_id
+       FROM order_items oi
+       LEFT JOIN food_items fi ON oi.food_item_id = fi.id
+       WHERE oi.order_id = ?`,
+      [order.id]
+    );
+
+    const availableItems = orderItems.filter(it => it.food_item_id && it.is_available);
+    const skippedItems = orderItems
+      .filter(it => !it.food_item_id || !it.is_available)
+      .map(it => it.name);
+
+    if (availableItems.length === 0) {
+      connection.release();
+      return res.status(400).json({
+        success: false,
+        error: 'None of the dishes from this order are currently available.'
+      });
+    }
+
+    await connection.beginTransaction();
+
+    let [carts] = await connection.query('SELECT id FROM carts WHERE user_id = ? FOR UPDATE', [req.user.id]);
+    let cartId;
+    if (carts.length === 0) {
+      const [ins] = await connection.query(
+        'INSERT INTO carts (user_id, restaurant_id) VALUES (?, ?)',
+        [req.user.id, order.restaurant_id]
+      );
+      cartId = ins.insertId;
+    } else {
+      cartId = carts[0].id;
+      await connection.query('DELETE FROM cart_items WHERE cart_id = ?', [cartId]);
+      await connection.query(
+        'UPDATE carts SET restaurant_id = ?, coupon_code = NULL WHERE id = ?',
+        [order.restaurant_id, cartId]
+      );
+    }
+
+    for (const item of availableItems) {
+      const custJson = typeof item.customizations === 'string'
+        ? item.customizations
+        : JSON.stringify(item.customizations || {});
+      await connection.query(
+        'INSERT INTO cart_items (cart_id, food_item_id, quantity, customizations) VALUES (?, ?, ?, ?)',
+        [cartId, item.food_item_id, item.quantity, custJson || '{}']
+      );
+    }
+
+    await connection.commit();
+    connection.release();
+
+    return res.json({
+      success: true,
+      message: skippedItems.length > 0
+        ? `Added ${availableItems.length} item(s) to cart (${skippedItems.length} unavailable item skipped).`
+        : 'All items from your previous order added to cart!',
+      skippedItems
+    });
+  } catch (error) {
+    try { await connection.rollback(); } catch (_) {}
+    connection.release();
+    console.error('Reorder error:', error);
+    return res.status(500).json({ success: false, error: 'Failed to reorder items.' });
+  }
+};
+
+/**
+ * Submit Verified Purchase Review for Delivered Order (with optional food photos)
  */
 exports.submitReview = async (req, res) => {
   try {
     const { id } = req.params;
     const { rating, foodRating, deliveryRating, reviewText } = req.body;
+    const numericRating = parseInt(rating, 10);
+
+    if (!numericRating || numericRating < 1 || numericRating > 5) {
+      return res.status(400).json({ success: false, error: 'Please select a star rating between 1 and 5.' });
+    }
 
     const isNumeric = /^\d+$/.test(id);
     const [orders] = await pool.query(
@@ -261,31 +378,54 @@ exports.submitReview = async (req, res) => {
     }
 
     const order = orders[0];
+    if (order.status !== 'delivered') {
+      return res.status(400).json({
+        success: false,
+        error: 'Verified reviews can only be submitted after your order has been delivered.'
+      });
+    }
 
     const [existing] = await pool.query('SELECT id FROM reviews WHERE order_id = ?', [order.id]);
     if (existing.length > 0) {
       return res.status(400).json({ success: false, error: 'Review already submitted for this order.' });
     }
 
+    // Upload optional food photos via Cloudinary/local fallback
+    const photoUrls = [];
+    if (Array.isArray(req.files) && req.files.length > 0) {
+      for (const file of req.files.slice(0, 3)) {
+        const uploaded = await uploadImage(file, 'snakky_reviews');
+        if (uploaded?.url) photoUrls.push(uploaded.url);
+      }
+    } else if (req.body.photos) {
+      try {
+        const parsedPhotos = typeof req.body.photos === 'string' ? JSON.parse(req.body.photos) : req.body.photos;
+        if (Array.isArray(parsedPhotos)) {
+          parsedPhotos.slice(0, 3).forEach((u) => { if (typeof u === 'string' && u.trim()) photoUrls.push(u.trim()); });
+        }
+      } catch (_) {}
+    }
+
     await pool.query(`
-      INSERT INTO reviews (order_id, user_id, restaurant_id, rating, food_rating, delivery_rating, review_text)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO reviews (order_id, user_id, restaurant_id, rating, food_rating, delivery_rating, review_text, photos, is_verified_purchase, is_approved)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE)
     `, [
       order.id,
       req.user.id,
       order.restaurant_id,
-      rating,
-      foodRating || rating,
-      deliveryRating || rating,
-      reviewText || ''
+      numericRating,
+      parseInt(foodRating, 10) || numericRating,
+      parseInt(deliveryRating, 10) || numericRating,
+      reviewText || '',
+      photoUrls.length > 0 ? JSON.stringify(photoUrls) : null
     ]);
 
     const [stats] = await pool.query(
-      'SELECT AVG(rating) as avg_rating, COUNT(*) as count FROM reviews WHERE restaurant_id = ?',
+      'SELECT AVG(rating) as avg_rating, COUNT(*) as count FROM reviews WHERE restaurant_id = ? AND is_approved = TRUE',
       [order.restaurant_id]
     );
 
-    if (stats.length > 0) {
+    if (stats.length > 0 && stats[0].avg_rating !== null) {
       await pool.query(
         'UPDATE restaurants SET rating = ?, total_ratings = total_ratings + 1 WHERE id = ?',
         [parseFloat(Number(stats[0].avg_rating).toFixed(1)), order.restaurant_id]
@@ -294,7 +434,8 @@ exports.submitReview = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'Thank you for your rating and review!'
+      message: 'Thank you for your verified rating and review!',
+      photos: photoUrls
     });
   } catch (error) {
     console.error('Submit review error:', error);

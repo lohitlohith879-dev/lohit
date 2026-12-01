@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { notifyUser } = require('../utils/notificationHelper');
 
 /**
  * Get Delivery Partner Profile & Current Active Order
@@ -164,6 +165,14 @@ exports.acceptJob = async (req, res) => {
       });
     }
 
+    await notifyUser(req, {
+      userId: order.user_id,
+      title: 'Delivery Partner Assigned! 🛵',
+      message: `A Snakky rider has been assigned to pick up your order #${order.order_number}.`,
+      type: 'order',
+      link: `/track/${order.order_number}`
+    });
+
     return res.json({
       success: true,
       message: 'Delivery job accepted successfully.',
@@ -248,6 +257,31 @@ exports.updateDeliveryStatus = async (req, res) => {
       });
     }
 
+    const dpNotif = {
+      picked_up: {
+        title: 'Food Picked Up! 🍱',
+        message: `Your rider has picked up order #${order.order_number} from the kitchen.`
+      },
+      out_for_delivery: {
+        title: 'Out for Delivery! 🚀',
+        message: `Your rider is heading to your doorstep with order #${order.order_number}.`
+      },
+      delivered: {
+        title: 'Order Delivered! 🎉',
+        message: `Order #${order.order_number} has been delivered. Enjoy your meal & leave a verified review!`
+      }
+    };
+
+    if (dpNotif[status]) {
+      await notifyUser(req, {
+        userId: order.user_id,
+        title: dpNotif[status].title,
+        message: dpNotif[status].message,
+        type: 'order',
+        link: `/track/${order.order_number}`
+      });
+    }
+
     return res.json({
       success: true,
       message: `Delivery status updated to ${status}.`
@@ -276,10 +310,16 @@ exports.updateLocation = async (req, res) => {
     );
 
     if (req.io && orderId) {
-      req.io.to(`order_${orderId}`).emit('delivery:location_update', {
-        orderId,
+      let roomOrderNumber = String(orderId);
+      if (/^\d+$/.test(roomOrderNumber)) {
+        const [ordRows] = await pool.query('SELECT order_number FROM orders WHERE id = ?', [orderId]);
+        if (ordRows.length > 0) roomOrderNumber = ordRows[0].order_number;
+      }
+      req.io.to(`order_${roomOrderNumber}`).emit('delivery:location_update', {
+        orderId: roomOrderNumber,
         latitude,
-        longitude
+        longitude,
+        timestamp: Date.now()
       });
     }
 
@@ -319,13 +359,34 @@ exports.getHistory = async (req, res) => {
       ORDER BY o.updated_at DESC
     `, [dpId]);
 
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const weekAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    let todayTrips = 0;
+    let weeklyTrips = 0;
+    const dailyMap = new Map();
+
+    trips.forEach((t) => {
+      const dateKey = new Date(t.updated_at || t.created_at).toISOString().slice(0, 10);
+      if (dateKey === todayStr) todayTrips += 1;
+      if (new Date(t.updated_at || t.created_at).getTime() >= weekAgoMs) weeklyTrips += 1;
+      dailyMap.set(dateKey, (dailyMap.get(dateKey) || 0) + 50);
+    });
+
+    const dailyBreakdown = Array.from(dailyMap.entries())
+      .slice(0, 7)
+      .map(([date, earnings]) => ({ date, earnings, trips: Math.round(earnings / 50) }));
+
     return res.json({
       trips,
       summary: {
         totalDeliveries: partner[0].total_deliveries,
         totalEarnings: partner[0].total_earnings,
-        todayEarnings: trips.length * 50.00,
-        rating: partner[0].rating
+        todayTrips,
+        todayEarnings: todayTrips * 50.0,
+        weeklyTrips,
+        weeklyEarnings: weeklyTrips * 50.0,
+        rating: partner[0].rating,
+        dailyBreakdown
       }
     });
   } catch (error) {

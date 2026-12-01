@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const Razorpay = require('razorpay');
 const { pool } = require('../config/db');
 const { createOrderFromCart, clearUserCart } = require('../utils/orderHelpers');
+const { uploadImage } = require('../middleware/uploadMiddleware');
 
 const INVALID_SECRET_MARKERS = ['REPLACE_ME', 'YOUR_WEBHOOK_SECRET', 'YOUR_KEY', 'YOUR_SECRET', 'undefined', 'null'];
 
@@ -216,6 +217,17 @@ async function confirmCapturedOnlinePayment(connection, {
 async function emitOrderPaidEvents(req, order, wasPendingPayment) {
   if (!req.io) return;
 
+  if (req.io) {
+    req.io.to(`user_${order.user_id}`).emit('user:notification', {
+      title: 'Payment Confirmed! 🎉',
+      message: `Your payment of ₹${order.grand_total} for order ${order.order_number} has been verified and confirmed via Razorpay.`,
+      type: 'order',
+      link: `/track/${order.order_number}`,
+      is_read: 0,
+      created_at: new Date().toISOString()
+    });
+  }
+
   req.io.to(`order_${order.order_number}`).emit('order:payment_verified', {
     orderId: order.order_number,
     status: 'paid'
@@ -263,7 +275,9 @@ exports.createOrder = async (req, res) => {
       pendingOrderId,
       addressId,
       deliveryInstructions = '',
-      paymentMethod = 'RAZORPAY'
+      paymentMethod = 'RAZORPAY',
+      scheduledFor,
+      scheduled_for
     } = req.body;
 
     const { instance: razorpay, key_id, isConfigured } = getRazorpayInstance();
@@ -345,7 +359,8 @@ exports.createOrder = async (req, res) => {
         deliveryInstructions,
         paymentMethod: normalizedMethod,
         initialStatus: 'pending_payment',
-        initialPaymentStatus: 'pending'
+        initialPaymentStatus: 'pending',
+        scheduledFor: scheduledFor || scheduled_for || null
       });
 
       const [orders] = await connection.query(`
@@ -1106,7 +1121,8 @@ exports.submitManualPayment = async (req, res) => {
         deliveryInstructions,
         paymentMethod: 'UPI',
         initialStatus: 'placed',
-        initialPaymentStatus: 'pending_verification'
+        initialPaymentStatus: 'pending_verification',
+        scheduledFor: req.body.scheduledFor || req.body.scheduled_for || null
       });
       const [orders] = await connection.query('SELECT * FROM orders WHERE id = ?', [created.orderId]);
       order = orders[0];
@@ -1116,7 +1132,8 @@ exports.submitManualPayment = async (req, res) => {
 
     let screenshotUrl = null;
     if (req.file) {
-      screenshotUrl = `/uploads/screenshots/${req.file.filename}`;
+      const uploaded = await uploadImage(req.file, 'snakky_payments', 'screenshots');
+      screenshotUrl = uploaded ? uploaded.url : `/uploads/screenshots/${req.file.filename}`;
     } else if (req.body.screenshot_url) {
       screenshotUrl = req.body.screenshot_url;
     }
@@ -1222,7 +1239,7 @@ exports.getPublicPaymentSettings = async (req, res) => {
     return res.json({
       success: true,
       settings,
-      razorpay_key_id: key_id || 'rzp_test_REPLACE_ME',
+      razorpay_key_id: isConfigured ? key_id : '',
       razorpay_configured: isConfigured,
       upi: {
         vpa: settings.upi_id,
@@ -1238,7 +1255,7 @@ exports.getPublicPaymentSettings = async (req, res) => {
       },
       instructions: settings.payment_instructions,
       gateway: {
-        razorpay_key_id: key_id || 'rzp_test_REPLACE_ME',
+        razorpay_key_id: isConfigured ? key_id : '',
         configured: isConfigured
       }
     });
@@ -1444,6 +1461,14 @@ exports.approveManualPayment = async (req, res) => {
     connection.release();
 
     if (req.io) {
+      req.io.to(`user_${sub.user_id}`).emit('user:notification', {
+        title: 'UPI Payment Approved! 🎉',
+        message: `Your manual UPI payment (UTR: ${sub.utr_reference}) for order ${sub.order_number} has been verified and confirmed!`,
+        type: 'order',
+        link: `/track/${sub.order_number}`,
+        is_read: 0,
+        created_at: new Date().toISOString()
+      });
       req.io.to(`order_${sub.order_number}`).emit('order:payment_verified', {
         orderId: sub.order_number,
         status: 'paid'
@@ -1535,6 +1560,14 @@ exports.rejectManualPayment = async (req, res) => {
     connection.release();
 
     if (req.io) {
+      req.io.to(`user_${sub.user_id}`).emit('user:notification', {
+        title: 'Payment Verification Failed ⚠️',
+        message: `Your UPI payment reference for order ${sub.order_number} could not be verified: ${reason.trim()}. Please retry payment.`,
+        type: 'order',
+        link: `/track/${sub.order_number}`,
+        is_read: 0,
+        created_at: new Date().toISOString()
+      });
       req.io.to(`order_${sub.order_number}`).emit('order:payment_failed', {
         orderId: sub.order_number,
         reason: reason.trim()
@@ -1565,7 +1598,7 @@ exports.getAdminPaymentSettings = async (req, res) => {
       success: true,
       settings: {
         ...settings,
-        razorpay_key_id: key_id || 'rzp_test_REPLACE_ME',
+        razorpay_key_id: isConfigured ? key_id : '',
         razorpay_configured: isConfigured
       }
     });
@@ -1626,7 +1659,8 @@ exports.uploadQrCode = async (req, res) => {
       return res.status(400).json({ success: false, error: 'No QR code image uploaded.' });
     }
 
-    const qrUrl = `/uploads/qr/${req.file.filename}`;
+    const uploaded = await uploadImage(req.file, 'snakky_qr', 'qr');
+    const qrUrl = uploaded ? uploaded.url : `/uploads/qr/${req.file.filename}`;
 
     await pool.query(`
       INSERT INTO payment_settings (setting_key, setting_value)

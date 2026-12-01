@@ -2,52 +2,67 @@ const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
 const dotenv = require('dotenv');
 const path = require('path');
+const { getDbConfig, closePool } = require('./db');
+const { migrateAdmin } = require('./migrate-admin');
+const { migratePayments } = require('./migrate-payments');
+const { migrateZomatoFeatures } = require('./migrate-zomato');
 
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
-const DB_CONFIG = {
-  host: process.env.DB_HOST || 'localhost',
-  port: parseInt(process.env.DB_PORT, 10) || 3306,
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : ''
-};
-
-const DB_NAME = process.env.DB_NAME || 'snakky_db';
-
 async function initDB() {
-  console.log(`🚀 Initializing MySQL database: ${DB_NAME}...`);
+  const dbConfig = getDbConfig();
+  const DB_NAME = dbConfig.database;
+
+  console.log(`🚀 Initializing MySQL database: ${DB_NAME} on ${dbConfig.host}:${dbConfig.port}...`);
   let connection;
 
   try {
-    // 1. Connect to MySQL server
-    connection = await mysql.createConnection(DB_CONFIG);
-    console.log('✅ Connected to MySQL server.');
+    // 1. Connect directly to target database first (required on managed MySQL like Railway
+    //    where the database already exists and users may lack CREATE DATABASE privileges)
+    try {
+      connection = await mysql.createConnection(dbConfig);
+      console.log(`✅ Connected to MySQL database [${DB_NAME}].`);
+    } catch (connErr) {
+      if (connErr.code === 'ER_BAD_DB_ERROR' || connErr.errno === 1049) {
+        const { database: _omitDb, ...serverOnlyConfig } = dbConfig;
+        connection = await mysql.createConnection(serverOnlyConfig);
+        await connection.query(
+          `CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
+        );
+        await connection.query(`USE \`${DB_NAME}\`;`);
+        console.log(`✅ Created and selected database [${DB_NAME}].`);
+      } else {
+        throw connErr;
+      }
+    }
 
-    // 2. Create database if not exists
-    await connection.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
-    console.log(`✅ Database [${DB_NAME}] verified or created.`);
-    await connection.query(`USE \`${DB_NAME}\`;`);
-
-    // Check if existing users table is legacy (has 'college' column or lacks 'role' column)
-    const [cols] = await connection.query(`
-      SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'
+    // Check if an older legacy users table exists without the 'role' column
+    const [userTable] = await connection.query(`
+      SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users'
     `, [DB_NAME]);
 
-    if (cols.length === 0) {
-      console.log('🔄 Upgrading legacy database schema to modern Snakky relational structure...');
-      await connection.query('SET FOREIGN_KEY_CHECKS = 0;');
-      const legacyTables = [
-        'order_items', 'orders', 'cart_items', 'carts', 'payments',
-        'reviews', 'favorites', 'notifications', 'food_images', 'food_items',
-        'foods', 'delivery_partners', 'addresses', 'restaurants', 'categories',
-        'coupons', 'settings', 'users'
-      ];
-      for (const t of legacyTables) {
-        await connection.query(`DROP TABLE IF EXISTS \`${t}\`;`);
+    if (userTable.length > 0) {
+      const [cols] = await connection.query(`
+        SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'
+      `, [DB_NAME]);
+
+      if (cols.length === 0) {
+        console.log('🔄 Upgrading legacy database schema to modern Snakky relational structure...');
+        await connection.query('SET FOREIGN_KEY_CHECKS = 0;');
+        const legacyTables = [
+          'order_items', 'orders', 'cart_items', 'carts', 'payments',
+          'reviews', 'favorites', 'notifications', 'food_images', 'food_items',
+          'foods', 'delivery_partners', 'addresses', 'restaurants', 'categories',
+          'coupons', 'settings', 'users'
+        ];
+        for (const t of legacyTables) {
+          await connection.query(`DROP TABLE IF EXISTS \`${t}\`;`);
+        }
+        await connection.query('SET FOREIGN_KEY_CHECKS = 1;');
+        console.log('✅ Legacy tables cleaned up.');
       }
-      await connection.query('SET FOREIGN_KEY_CHECKS = 1;');
-      console.log('✅ Legacy tables cleaned up.');
     }
 
     // 3. Create Tables
@@ -520,7 +535,17 @@ async function initDB() {
       console.log(`ℹ️ Tables already contain data (${userRows[0].count} users). Skipping duplicate seed.`);
     }
 
-    console.log('🎉 Database initialization complete!');
+    if (connection) {
+      await connection.end();
+      connection = null;
+    }
+
+    // 5. Run idempotent schema migrations (admin + payment + Zomato-level features)
+    await migrateAdmin();
+    await migratePayments();
+    await migrateZomatoFeatures();
+
+    console.log('🎉 Database initialization and migrations complete!');
   } catch (error) {
     console.error('❌ Error initializing database:', error);
     throw error;
@@ -531,9 +556,13 @@ async function initDB() {
 
 if (require.main === module) {
   initDB()
-    .then(() => process.exit(0))
-    .catch((err) => {
+    .then(async () => {
+      await closePool();
+      process.exit(0);
+    })
+    .catch(async (err) => {
       console.error(err);
+      await closePool();
       process.exit(1);
     });
 }

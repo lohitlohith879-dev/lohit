@@ -3,6 +3,47 @@ const jwt = require('jsonwebtoken');
 const { pool } = require('../config/db');
 const { JWT_SECRET } = require('../middleware/authMiddleware');
 
+const toNullable = (val) => (val === undefined ? null : val);
+
+const toNullableBit = (val) => {
+  if (val === undefined || val === null || val === '') return null;
+  return val === true || val === 'true' || val === 1 || val === '1' ? 1 : 0;
+};
+
+const toNullableFloat = (val) => {
+  if (val === undefined || val === null || val === '') return null;
+  const parsed = parseFloat(val);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+const toNullableInt = (val) => {
+  if (val === undefined || val === null || val === '') return null;
+  const parsed = parseInt(val, 10);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+async function emitOrderUpdate(req, orderId, payload) {
+  const io = req.app.get('io');
+  if (!io) return;
+  try {
+    const [rows] = await pool.query('SELECT order_number FROM orders WHERE id = ?', [orderId]);
+    const orderNumber = rows[0]?.order_number;
+    if (orderNumber) {
+      io.to(`order_${orderNumber}`).emit('order:status_update', {
+        orderId: orderNumber,
+        ...payload,
+        timestamp: new Date().toISOString()
+      });
+    }
+    io.to('admin_room').emit('admin:order_updated', {
+      orderId: orderNumber || orderId,
+      ...payload
+    });
+  } catch (err) {
+    console.warn('Socket emit warning:', err.message);
+  }
+}
+
 /**
  * Helper to log all administrative actions to MySQL audit trail
  */
@@ -481,8 +522,11 @@ exports.updateRestaurant = async (req, res) => {
         is_pure_veg = COALESCE(?, is_pure_veg)
       WHERE id = ?
     `, [
-      name, description, address, city, phone, email, banner_url, logo_url,
-      cost_for_two, commission_rate, opening_time, closing_time, is_active, is_pure_veg,
+      toNullable(name), toNullable(description), toNullable(address), toNullable(city),
+      toNullable(phone), toNullable(email), toNullable(banner_url), toNullable(logo_url),
+      toNullableFloat(cost_for_two), toNullableFloat(commission_rate),
+      toNullable(opening_time), toNullable(closing_time),
+      toNullableBit(is_active), toNullableBit(is_pure_veg),
       id
     ]);
 
@@ -636,8 +680,10 @@ exports.updateFoodItem = async (req, res) => {
         category_id = COALESCE(?, category_id)
       WHERE id = ?
     `, [
-      name, description, ingredients, price, original_price, image_url,
-      is_veg, is_available, is_bestseller, is_featured, is_recommended, category_id,
+      toNullable(name), toNullable(description), toNullable(ingredients),
+      toNullableFloat(price), toNullableFloat(original_price), toNullable(image_url),
+      toNullableBit(is_veg), toNullableBit(is_available), toNullableBit(is_bestseller),
+      toNullableBit(is_featured), toNullableBit(is_recommended), toNullableInt(category_id),
       id
     ]);
 
@@ -727,7 +773,7 @@ exports.updateCategory = async (req, res) => {
         sort_order = COALESCE(?, sort_order),
         is_active = COALESCE(?, is_active)
       WHERE id = ?
-    `, [name, image_url, description, sort_order, is_active, id]);
+    `, [toNullable(name), toNullable(image_url), toNullable(description), toNullableInt(sort_order), toNullableBit(is_active), id]);
 
     await logAdminAction(req.user.id, req.user.name, 'UPDATE_CATEGORY', 'category', id, `Updated category ID ${id}`, req);
 
@@ -822,12 +868,7 @@ exports.updateOrderStatus = async (req, res) => {
       );
     }
 
-    // Socket.IO real-time notification
-    const io = req.app.get('io');
-    if (io) {
-      io.to(`order:${orderId}`).emit('order:status_updated', { orderId, status });
-      io.to('admin').emit('admin:order_updated', { orderId, status });
-    }
+    await emitOrderUpdate(req, orderId, { status });
 
     await logAdminAction(req.user.id, req.user.name, 'UPDATE_ORDER_STATUS', 'order', orderId, `Set order status to ${status}`, req);
 
@@ -848,10 +889,7 @@ exports.assignDeliveryPartner = async (req, res) => {
       [delivery_partner_id, orderId]
     );
 
-    const io = req.app.get('io');
-    if (io) {
-      io.to(`order:${orderId}`).emit('order:status_updated', { orderId, status: 'delivery_partner_assigned' });
-    }
+    await emitOrderUpdate(req, orderId, { status: 'delivery_partner_assigned', delivery_partner_id });
 
     await logAdminAction(req.user.id, req.user.name, 'ASSIGN_DELIVERY_PARTNER', 'order', orderId, `Assigned delivery partner ID ${delivery_partner_id}`, req);
 
@@ -872,10 +910,7 @@ exports.cancelOrder = async (req, res) => {
       [reason, orderId]
     );
 
-    const io = req.app.get('io');
-    if (io) {
-      io.to(`order:${orderId}`).emit('order:status_updated', { orderId, status: 'cancelled' });
-    }
+    await emitOrderUpdate(req, orderId, { status: 'cancelled', reason });
 
     await logAdminAction(req.user.id, req.user.name, 'CANCEL_ORDER', 'order', orderId, `Cancelled order. Reason: ${reason}`, req);
 
@@ -955,7 +990,7 @@ exports.updateDeliveryPartnerStatus = async (req, res) => {
         vehicle_type = COALESCE(?, vehicle_type),
         vehicle_number = COALESCE(?, vehicle_number)
       WHERE id = ?
-    `, [is_available, is_online, vehicle_type, vehicle_number, id]);
+    `, [toNullableBit(is_available), toNullableBit(is_online), toNullable(vehicle_type), toNullable(vehicle_number), id]);
 
     await logAdminAction(req.user.id, req.user.name, 'UPDATE_DELIVERY_PARTNER', 'partner', id, `Updated delivery partner ID ${id}`, req);
 
@@ -1080,7 +1115,11 @@ exports.updateCoupon = async (req, res) => {
         max_discount = COALESCE(?, max_discount),
         is_active = COALESCE(?, is_active)
       WHERE id = ?
-    `, [description, discount_type, discount_value, min_order_value, max_discount, is_active, id]);
+    `, [
+      toNullable(description), toNullable(discount_type),
+      toNullableFloat(discount_value), toNullableFloat(min_order_value),
+      toNullableFloat(max_discount), toNullableBit(is_active), id
+    ]);
 
     await logAdminAction(req.user.id, req.user.name, 'UPDATE_COUPON', 'coupon', id, `Updated coupon ID ${id}`, req);
 
@@ -1152,7 +1191,7 @@ exports.updateBanner = async (req, res) => {
         sort_order = COALESCE(?, sort_order),
         is_active = COALESCE(?, is_active)
       WHERE id = ?
-    `, [title, subtitle, image_url, badge_text, sort_order, is_active, id]);
+    `, [toNullable(title), toNullable(subtitle), toNullable(image_url), toNullable(badge_text), toNullableInt(sort_order), toNullableBit(is_active), id]);
 
     await logAdminAction(req.user.id, req.user.name, 'UPDATE_BANNER', 'banner', id, `Updated banner ID ${id}`, req);
 
@@ -1181,16 +1220,63 @@ exports.deleteBanner = async (req, res) => {
 exports.getReviews = async (req, res) => {
   try {
     const [rows] = await pool.query(`
-      SELECT rev.*, r.name as restaurant_name, u.name as user_name
+      SELECT rev.*, r.name as restaurant_name, u.name as user_name, o.order_number
       FROM reviews rev
       JOIN restaurants r ON rev.restaurant_id = r.id
       JOIN users u ON rev.user_id = u.id
+      LEFT JOIN orders o ON rev.order_id = o.id
       ORDER BY rev.created_at DESC
     `);
-    return res.json(rows);
+    return res.json(rows.map(rev => ({
+      ...rev,
+      photos: typeof rev.photos === 'string' ? JSON.parse(rev.photos || '[]') : (rev.photos || [])
+    })));
   } catch (error) {
     console.error('Admin get reviews error:', error);
     return res.status(500).json({ success: false, error: 'Failed to retrieve reviews.' });
+  }
+};
+
+exports.moderateReview = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { is_approved, moderation_note } = req.body;
+
+    const [rows] = await pool.query('SELECT restaurant_id FROM reviews WHERE id = ?', [id]);
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Review not found.' });
+    }
+
+    await pool.query(
+      'UPDATE reviews SET is_approved = ?, moderation_note = ? WHERE id = ?',
+      [is_approved ? 1 : 0, toNullable(moderation_note), id]
+    );
+
+    const [stats] = await pool.query(
+      'SELECT AVG(rating) as avg_rating FROM reviews WHERE restaurant_id = ? AND is_approved = TRUE',
+      [rows[0].restaurant_id]
+    );
+    if (stats[0]?.avg_rating !== null && stats[0]?.avg_rating !== undefined) {
+      await pool.query(
+        'UPDATE restaurants SET rating = ? WHERE id = ?',
+        [parseFloat(Number(stats[0].avg_rating).toFixed(1)), rows[0].restaurant_id]
+      );
+    }
+
+    await logAdminAction(
+      req.user.id,
+      req.user.name,
+      is_approved ? 'APPROVE_REVIEW' : 'HIDE_REVIEW',
+      'review',
+      id,
+      `${is_approved ? 'Approved' : 'Hidden'} review ID ${id}${moderation_note ? `: ${moderation_note}` : ''}`,
+      req
+    );
+
+    return res.json({ success: true, message: `Review ${is_approved ? 'approved' : 'hidden'} successfully.` });
+  } catch (error) {
+    console.error('Moderate review error:', error);
+    return res.status(500).json({ success: false, error: 'Failed to moderate review.' });
   }
 };
 
@@ -1233,7 +1319,7 @@ exports.updateComplaint = async (req, res) => {
         status = COALESCE(?, status),
         admin_response = COALESCE(?, admin_response)
       WHERE id = ?
-    `, [status, admin_response, id]);
+    `, [toNullable(status), toNullable(admin_response), id]);
 
     await logAdminAction(req.user.id, req.user.name, 'UPDATE_COMPLAINT', 'complaint', id, `Updated complaint ID ${id} to ${status}`, req);
 
@@ -1290,6 +1376,16 @@ exports.broadcastNotification = async (req, res) => {
     const io = req.app.get('io');
     if (io) {
       io.emit('broadcast:announcement', { title, message, type });
+      users.forEach((u) => {
+        io.to(`user_${u.id}`).emit('user:notification', {
+          title: title.trim(),
+          message: message.trim(),
+          type,
+          link: '/home',
+          is_read: 0,
+          created_at: new Date().toISOString()
+        });
+      });
     }
 
     await logAdminAction(
@@ -1419,7 +1515,7 @@ exports.getSettings = async (req, res) => {
       default_commission: '15',
       gst_rate: '5',
       support_email: 'support@snakky.com',
-      razorpay_key_id: process.env.RAZORPAY_KEY_ID || 'rzp_test_REPLACE_ME',
+      razorpay_key_id: (process.env.RAZORPAY_KEY_ID && !['REPLACE_ME', 'YOUR_KEY'].some(m => process.env.RAZORPAY_KEY_ID.includes(m))) ? process.env.RAZORPAY_KEY_ID : '',
       cancellation_policy: 'Orders can be cancelled free of charge within 60 seconds of restaurant acceptance.'
     };
     rows.forEach(r => { settings[r.key_name] = r.value; });
@@ -1467,5 +1563,126 @@ exports.updateSettings = async (req, res) => {
   } catch (error) {
     console.error('Admin update settings error:', error);
     return res.status(500).json({ success: false, error: 'Failed to update settings.' });
+  }
+};
+
+// =========================================================================
+// 17. SNAKKY GOLD MEMBERSHIP MANAGEMENT
+// =========================================================================
+
+exports.getMemberships = async (req, res) => {
+  try {
+    const [plans] = await pool.query('SELECT * FROM membership_plans ORDER BY price ASC');
+    const [subscriptions] = await pool.query(`
+      SELECT um.*, u.name as user_name, u.email as user_email,
+             mp.name as plan_name, mp.code as plan_code
+      FROM user_memberships um
+      JOIN users u ON um.user_id = u.id
+      JOIN membership_plans mp ON um.plan_id = mp.id
+      ORDER BY um.created_at DESC
+      LIMIT 100
+    `);
+    const activeCount = subscriptions.filter(s => s.status === 'active' && new Date(s.expires_at) > new Date()).length;
+    const totalRevenue = subscriptions
+      .filter(s => ['active', 'expired'].includes(s.status))
+      .reduce((sum, s) => sum + parseFloat(s.amount_paid || 0), 0);
+
+    return res.json({
+      plans,
+      subscriptions,
+      stats: {
+        activeSubscribers: activeCount,
+        totalSubscriptions: subscriptions.length,
+        membershipRevenue: Math.round(totalRevenue)
+      }
+    });
+  } catch (error) {
+    console.error('Admin get memberships error:', error);
+    return res.status(500).json({ success: false, error: 'Failed to retrieve membership data.' });
+  }
+};
+
+exports.createMembershipPlan = async (req, res) => {
+  try {
+    const { code, name, description, price, duration_days = 30, free_delivery_min_order = 149, extra_discount_percent = 10 } = req.body;
+    if (!code || !name || price === undefined) {
+      return res.status(400).json({ success: false, error: 'Plan code, name, and price are required.' });
+    }
+    const [result] = await pool.query(
+      `INSERT INTO membership_plans (code, name, description, price, duration_days, free_delivery_min_order, extra_discount_percent, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
+      [
+        code.trim().toUpperCase(),
+        name.trim(),
+        description || '',
+        parseFloat(price),
+        parseInt(duration_days, 10) || 30,
+        parseFloat(free_delivery_min_order) || 0,
+        parseInt(extra_discount_percent, 10) || 0
+      ]
+    );
+    await logAdminAction(req.user.id, req.user.name, 'CREATE_MEMBERSHIP_PLAN', 'membership_plan', result.insertId, `Created Gold plan ${name}`, req);
+    const [created] = await pool.query('SELECT * FROM membership_plans WHERE id = ?', [result.insertId]);
+    return res.status(201).json(created[0]);
+  } catch (error) {
+    console.error('Create membership plan error:', error);
+    return res.status(500).json({ success: false, error: 'Failed to create membership plan.' });
+  }
+};
+
+exports.updateMembershipPlan = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, description, price, duration_days, free_delivery_min_order, extra_discount_percent, is_active } = req.body;
+    await pool.query(
+      `UPDATE membership_plans SET
+         name = COALESCE(?, name),
+         description = COALESCE(?, description),
+         price = COALESCE(?, price),
+         duration_days = COALESCE(?, duration_days),
+         free_delivery_min_order = COALESCE(?, free_delivery_min_order),
+         extra_discount_percent = COALESCE(?, extra_discount_percent),
+         is_active = COALESCE(?, is_active)
+       WHERE id = ?`,
+      [
+        toNullable(name),
+        toNullable(description),
+        toNullableFloat(price),
+        toNullableInt(duration_days),
+        toNullableFloat(free_delivery_min_order),
+        toNullableInt(extra_discount_percent),
+        toNullableBit(is_active),
+        id
+      ]
+    );
+    await logAdminAction(req.user.id, req.user.name, 'UPDATE_MEMBERSHIP_PLAN', 'membership_plan', id, `Updated Gold plan ID ${id}`, req);
+    return res.json({ success: true, message: 'Membership plan updated.' });
+  } catch (error) {
+    console.error('Update membership plan error:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update membership plan.' });
+  }
+};
+
+exports.updateUserMembershipStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, extend_days } = req.body;
+    if (extend_days) {
+      await pool.query(
+        `UPDATE user_memberships
+         SET status = 'active',
+             starts_at = COALESCE(starts_at, NOW()),
+             expires_at = DATE_ADD(GREATEST(COALESCE(expires_at, NOW()), NOW()), INTERVAL ? DAY)
+         WHERE id = ?`,
+        [parseInt(extend_days, 10), id]
+      );
+    } else if (status) {
+      await pool.query('UPDATE user_memberships SET status = ? WHERE id = ?', [status, id]);
+    }
+    await logAdminAction(req.user.id, req.user.name, 'UPDATE_USER_MEMBERSHIP', 'user_membership', id, `Updated subscription ID ${id}`, req);
+    return res.json({ success: true, message: 'User membership updated.' });
+  } catch (error) {
+    console.error('Update user membership error:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update user membership.' });
   }
 };

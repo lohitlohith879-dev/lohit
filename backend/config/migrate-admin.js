@@ -117,16 +117,28 @@ async function migrateAdmin() {
     `);
     console.log('✅ banners table ready.');
 
-    // 8. Seed Initial Complaints if empty
+    // 8. Seed Initial Complaints if empty (using actual existing rows to satisfy foreign keys)
     const [compCount] = await pool.query('SELECT COUNT(*) as count FROM complaints');
     if (compCount[0].count === 0) {
-      await pool.query(`
-        INSERT INTO complaints (user_id, order_id, restaurant_id, subject, message, status, priority, admin_response)
-        VALUES
-        (8, 1, 1, 'Delivery delayed by 15 mins', 'The delivery partner arrived 15 minutes past the estimated arrival time due to traffic.', 'resolved', 'medium', 'Platform credit coupon ₹50 issued to customer account.'),
-        (9, 2, 2, 'Packaging seal was loose', 'The pizza box steam vents caused moisture on top lid.', 'open', 'low', NULL)
-      `);
-      console.log('🌱 Seeded initial customer complaints.');
+      const [custRows] = await pool.query("SELECT id FROM users WHERE role = 'customer' ORDER BY id ASC LIMIT 2");
+      const [ordRows] = await pool.query('SELECT id FROM orders ORDER BY id ASC LIMIT 1');
+      const [restRows] = await pool.query('SELECT id FROM restaurants ORDER BY id ASC LIMIT 2');
+
+      if (custRows.length > 0) {
+        const cust1 = custRows[0].id;
+        const cust2 = custRows[1]?.id || cust1;
+        const ord1 = ordRows[0]?.id || null;
+        const rest1 = restRows[0]?.id || null;
+        const rest2 = restRows[1]?.id || rest1;
+
+        await pool.query(`
+          INSERT INTO complaints (user_id, order_id, restaurant_id, subject, message, status, priority, admin_response)
+          VALUES
+          (?, ?, ?, 'Delivery delayed by 15 mins', 'The delivery partner arrived 15 minutes past the estimated arrival time due to traffic.', 'resolved', 'medium', 'Platform credit coupon ₹50 issued to customer account.'),
+          (?, NULL, ?, 'Packaging seal was loose', 'The pizza box steam vents caused moisture on top lid.', 'open', 'low', NULL)
+        `, [cust1, ord1, rest1, cust2, rest2]);
+        console.log('🌱 Seeded initial customer complaints.');
+      }
     }
 
     // 9. Seed Initial Banners if empty

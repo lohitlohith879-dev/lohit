@@ -1,20 +1,29 @@
 const { pool } = require('../config/db');
+const { computeTotalsFromDb } = require('../utils/orderHelpers');
+const { getActiveMembership } = require('./membershipController');
 
 /**
- * Helper to recalculate cart totals using database prices
+ * Helper to recalculate cart totals using database prices + Snakky Gold benefits
  */
 async function calculateCartSummary(userId) {
   // Get cart
   const [cartRows] = await pool.query('SELECT * FROM carts WHERE user_id = ?', [userId]);
   if (cartRows.length === 0) {
+    const activeMembership = await getActiveMembership(pool, userId);
     return {
       items: [],
       restaurant: null,
       subtotal: 0,
       delivery_fee: 0,
       tax: 0,
-      platform_fee: 5,
+      platform_fee: 0,
       discount: 0,
+      coupon_discount: 0,
+      gold_discount: 0,
+      delivery_saved: 0,
+      gold_savings: 0,
+      is_gold_member: Boolean(activeMembership),
+      active_membership: activeMembership,
       coupon_code: null,
       grand_total: 0
     };
@@ -65,31 +74,11 @@ async function calculateCartSummary(userId) {
     };
   });
 
-  const deliveryFee = subtotal > 0 ? (subtotal > 499 ? 0 : 35) : 0;
-  const platformFee = subtotal > 0 ? 5 : 0;
-  const tax = subtotal > 0 ? parseFloat((subtotal * 0.05).toFixed(2)) : 0;
-
-  // Coupon discount calculation
-  let discount = 0;
-  if (cart.coupon_code && subtotal > 0) {
-    const [coupons] = await pool.query(
-      'SELECT * FROM coupons WHERE code = ? AND is_active = TRUE',
-      [cart.coupon_code]
-    );
-
-    if (coupons.length > 0) {
-      const coupon = coupons[0];
-      if (subtotal >= parseFloat(coupon.min_order_value)) {
-        if (coupon.discount_type === 'PERCENTAGE') {
-          discount = Math.min((subtotal * parseFloat(coupon.discount_value)) / 100, parseFloat(coupon.max_discount));
-        } else {
-          discount = Math.min(parseFloat(coupon.discount_value), parseFloat(coupon.max_discount));
-        }
-      }
-    }
-  }
-
-  const grandTotal = Math.max(0, parseFloat((subtotal + deliveryFee + tax + platformFee - discount).toFixed(2)));
+  const totals = await computeTotalsFromDb(pool, {
+    userId,
+    subtotal,
+    couponCode: cart.coupon_code
+  });
 
   // Restaurant details
   let restaurant = null;
@@ -106,13 +95,7 @@ async function calculateCartSummary(userId) {
     restaurant_id: cart.restaurant_id,
     restaurant,
     items: processedItems,
-    subtotal: parseFloat(subtotal.toFixed(2)),
-    delivery_fee: deliveryFee,
-    tax,
-    platform_fee: platformFee,
-    discount: parseFloat(discount.toFixed(2)),
-    coupon_code: cart.coupon_code,
-    grand_total: grandTotal
+    ...totals
   };
 }
 
@@ -171,10 +154,10 @@ exports.addToCart = async (req, res) => {
 
     const custJson = JSON.stringify(customizations || {});
 
-    // Check if duplicate item with same customizations exists
+    // Check if duplicate item with exact same customizations exists
     const [existing] = await connection.query(
-      'SELECT id, quantity FROM cart_items WHERE cart_id = ? AND food_item_id = ? AND JSON_CONTAINS(customizations, ?)',
-      [cartId, food.id, custJson]
+      'SELECT id, quantity FROM cart_items WHERE cart_id = ? AND food_item_id = ? AND JSON_CONTAINS(customizations, ?) AND JSON_CONTAINS(?, customizations)',
+      [cartId, food.id, custJson, custJson]
     );
 
     if (existing.length > 0) {
@@ -269,6 +252,16 @@ exports.applyCoupon = async (req, res) => {
     }
 
     const coupon = coupons[0];
+    if (String(coupon.code).toUpperCase().startsWith('GOLD')) {
+      const activeGold = await getActiveMembership(pool, req.user.id);
+      if (!activeGold) {
+        return res.status(403).json({
+          success: false,
+          error: `Coupon ${coupon.code} is exclusive to Snakky Gold members.`
+        });
+      }
+    }
+
     const summary = await calculateCartSummary(req.user.id);
 
     if (summary.subtotal < parseFloat(coupon.min_order_value)) {

@@ -7,12 +7,17 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "init-db": "node config/initDB.js",
+    "migrate:admin": "node config/migrate-admin.js",
+    "migrate:payments": "node config/migrate-payments.js",
+    "migrate:zomato": "node config/migrate-zomato.js",
     "test": "node test/test-mysql.js"
   },
   "keywords": [
     "food-ordering",
     "delivery",
     "mysql",
+    "mysql2",
+    "railway",
     "express",
     "socket.io",
     "jwt",
@@ -20,6 +25,9 @@
   ],
   "author": "SNAKKY",
   "license": "ISC",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.9.0",

@@ -1,7 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL || '';
-if (!API_URL) {
-  throw new Error('VITE_API_URL environment variable is required in production');
-};
+import { API_URL } from './config';
 
 async function request(endpoint, options = {}) {
   const token = localStorage.getItem('snakky_token');
@@ -47,16 +44,35 @@ export const api = {
   // Public Platform Config
   getPublicSettings: () => request('/platform/settings'),
 
-  // Restaurants & Menu
+  // Restaurants & Discovery
+  getDiscovery: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/discovery${query ? `?${query}` : ''}`);
+  },
   getCategories: () => request('/categories'),
   getRestaurants: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return request(`/restaurants${query ? `?${query}` : ''}`);
   },
   getRestaurantDetails: (id) => request(`/restaurants/${id}`),
+  recordRestaurantView: (id) => request(`/restaurants/${id}/view`, { method: 'POST' }),
+  getRecentlyViewedRestaurants: () => request('/restaurants/recently-viewed'),
+  getFoodItems: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/food${query ? `?${query}` : ''}`);
+  },
   getRecommendedDishes: () => request('/food/recommended'),
   toggleFavorite: (restaurantId) => request('/favorites/toggle', { method: 'POST', body: JSON.stringify({ restaurantId }) }),
   getFavorites: () => request('/favorites'),
+  toggleFavoriteFood: (foodItemId) => request('/favorites/foods/toggle', { method: 'POST', body: JSON.stringify({ foodItemId }) }),
+  getFavoriteFoods: () => request('/favorites/foods'),
+
+  // Snakky Gold Membership
+  getMembershipPlans: () => request('/membership/plans'),
+  getMyMembership: () => request('/membership/my'),
+  createMembershipOrder: (planId) => request('/membership/create-order', { method: 'POST', body: JSON.stringify({ planId }) }),
+  verifyMembershipPayment: (payload) => request('/membership/verify', { method: 'POST', body: JSON.stringify(payload) }),
+  cancelMembership: () => request('/membership/cancel', { method: 'POST' }),
 
   // Cart & Coupons
   getCart: () => request('/cart'),
@@ -77,8 +93,12 @@ export const api = {
   getPublicPaymentSettings: () => request('/payments/public-settings'),
   getOrderHistory: () => request('/orders'),
   getOrderDetails: (id) => request(`/orders/${id}`),
+  reorderOrder: (id) => request(`/orders/${id}/reorder`, { method: 'POST' }),
   cancelOrder: (id, reason) => request(`/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
-  submitReview: (id, payload) => request(`/orders/${id}/review`, { method: 'POST', body: JSON.stringify(payload) }),
+  submitReview: (id, payload) => request(`/orders/${id}/review`, {
+    method: 'POST',
+    body: payload instanceof FormData ? payload : JSON.stringify(payload)
+  }),
   getOrderInvoice: (id) => request(`/orders/${id}/invoice`),
 
   // Restaurant Portal
@@ -87,10 +107,18 @@ export const api = {
   getRestaurantOrders: (status) => request(`/restaurant-portal/orders${status ? `?status=${status}` : ''}`),
   updateRestaurantOrderStatus: (id, payload) => request(`/restaurant-portal/orders/${id}/status`, { method: 'PUT', body: JSON.stringify(payload) }),
   getRestaurantMenu: () => request('/restaurant-portal/menu'),
-  addRestaurantMenuItem: (payload) => request('/restaurant-portal/menu/item', { method: 'POST', body: JSON.stringify(payload) }),
-  updateRestaurantMenuItem: (id, payload) => request(`/restaurant-portal/menu/item/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  addRestaurantMenuItem: (payload) => request('/restaurant-portal/menu/item', {
+    method: 'POST',
+    body: payload instanceof FormData ? payload : JSON.stringify(payload)
+  }),
+  updateRestaurantMenuItem: (id, payload) => request(`/restaurant-portal/menu/item/${id}`, {
+    method: 'PUT',
+    body: payload instanceof FormData ? payload : JSON.stringify(payload)
+  }),
   deleteRestaurantMenuItem: (id) => request(`/restaurant-portal/menu/item/${id}`, { method: 'DELETE' }),
   getRestaurantAnalytics: () => request('/restaurant-portal/analytics'),
+  getRestaurantReviews: () => request('/restaurant-portal/reviews'),
+  replyToRestaurantReview: (id, reply) => request(`/restaurant-portal/reviews/${id}/reply`, { method: 'PUT', body: JSON.stringify({ reply }) }),
 
   // Delivery Portal
   getDeliveryProfile: () => request('/delivery-portal/profile'),
@@ -183,9 +211,16 @@ export const api = {
 
   // Reviews & Complaints
   getAdminReviews: () => request('/admin/reviews'),
+  moderateAdminReview: (id, payload) => request(`/admin/reviews/${id}/moderate`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteAdminReview: (id) => request(`/admin/reviews/${id}`, { method: 'DELETE' }),
   getAdminComplaints: () => request('/admin/complaints'),
   updateAdminComplaint: (id, payload) => request(`/admin/complaints/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+
+  // Memberships
+  getAdminMemberships: () => request('/admin/memberships'),
+  createAdminMembershipPlan: (payload) => request('/admin/memberships/plans', { method: 'POST', body: JSON.stringify(payload) }),
+  updateAdminMembershipPlan: (id, payload) => request(`/admin/memberships/plans/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  updateAdminUserMembership: (id, payload) => request(`/admin/memberships/users/${id}/status`, { method: 'PUT', body: JSON.stringify(payload) }),
 
   // Notifications
   getAdminNotifications: () => request('/admin/notifications'),

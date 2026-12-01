@@ -3,11 +3,16 @@ const path = require('path');
 const fs = require('fs');
 const cloudinary = require('cloudinary').v2;
 
-// Ensure local uploads directory exists
+// Ensure local uploads directories exist
 const uploadDir = path.join(__dirname, '..', 'uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
+const qrDir = path.join(uploadDir, 'qr');
+const screenshotDir = path.join(uploadDir, 'screenshots');
+
+[uploadDir, qrDir, screenshotDir].forEach((dir) => {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+});
 
 // Multer disk storage
 const storage = multer.diskStorage({
@@ -30,7 +35,7 @@ const fileFilter = (req, file, cb) => {
   if (ext && mime) {
     cb(null, true);
   } else {
-    cb(new Error('Only image files (jpeg, jpg, png, webp) are permitted.'));
+    cb(new Error('Only image files (jpeg, jpg, png, webp, gif) are permitted.'));
   }
 };
 
@@ -40,29 +45,52 @@ const upload = multer({
   fileFilter
 });
 
-// Configure Cloudinary if environment variables are provided
-if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET) {
+const CLOUDINARY_PLACEHOLDERS = new Set([
+  'your_cloud_name',
+  'your_cloudinary_cloud_name',
+  'your_api_key',
+  'your_cloudinary_api_key',
+  'your_api_secret',
+  'your_cloudinary_api_secret',
+  'REPLACE_ME'
+]);
+
+function isCloudinaryConfigured() {
+  const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+  const apiKey = (process.env.CLOUDINARY_API_KEY || '').trim();
+  const apiSecret = (process.env.CLOUDINARY_API_SECRET || '').trim();
+
+  if (!cloudName || !apiKey || !apiSecret) return false;
+  return !(
+    CLOUDINARY_PLACEHOLDERS.has(cloudName) ||
+    CLOUDINARY_PLACEHOLDERS.has(apiKey) ||
+    CLOUDINARY_PLACEHOLDERS.has(apiSecret)
+  );
+}
+
+// Configure Cloudinary if real environment variables are provided
+if (isCloudinaryConfigured()) {
   cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME.trim(),
+    api_key: process.env.CLOUDINARY_API_KEY.trim(),
+    api_secret: process.env.CLOUDINARY_API_SECRET.trim()
   });
 }
 
 /**
- * Upload helper that handles both Cloudinary and local fallback
+ * Upload helper that handles both Cloudinary and static /uploads fallback without hardcoded localhost
  */
-async function uploadImage(file, folder = 'snakky_food') {
+async function uploadImage(file, folder = 'snakky_food', localSubDir = '') {
   if (!file) return null;
 
   // If Cloudinary credentials are set, upload to Cloudinary
-  if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET) {
+  if (isCloudinaryConfigured()) {
     try {
       const result = await cloudinary.uploader.upload(file.path, {
         folder,
         resource_type: 'image'
       });
-      // Optionally remove local file after upload to Cloudinary
+      // Remove temporary local file after upload to Cloudinary
       fs.unlink(file.path, () => {});
       return {
         url: result.secure_url,
@@ -73,15 +101,19 @@ async function uploadImage(file, folder = 'snakky_food') {
     }
   }
 
-  // Fallback to local server URL
-  const serverPort = process.env.PORT || 5000;
+  const subPath = localSubDir ? `${localSubDir.replace(/^\/+|\/+$/g, '')}/` : '';
+  const relativePath = `/uploads/${subPath}${file.filename}`;
+  const backendUrl = (process.env.BACKEND_URL || '').trim().replace(/\/+$/, '');
+  const hasRealBackendUrl = backendUrl && !backendUrl.includes('your-');
+
   return {
-    url: `http://localhost:${serverPort}/uploads/${file.filename}`,
+    url: hasRealBackendUrl && !localSubDir ? `${backendUrl}${relativePath}` : relativePath,
     publicId: null
   };
 }
 
 module.exports = {
   upload,
-  uploadImage
+  uploadImage,
+  isCloudinaryConfigured
 };
